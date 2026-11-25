@@ -513,8 +513,8 @@ export function affiliateNotificationTemplate(affiliate, event, details = {}) {
       heading = 'A commission was recorded';
       tone = 'success';
       eyebrow = 'Commission activity';
-      intro = `Hello ${esc(firstName)}, a commission has been recorded for your affiliate account. It is pending payout eligibility.`;
-      introText = `Hello ${firstName}, a commission has been recorded for your affiliate account. It is pending payout eligibility.`;
+      intro = `Hello ${esc(firstName)}, a commission has been added to your available affiliate balance.`;
+      introText = `Hello ${firstName}, a commission has been added to your available affiliate balance.`;
       rows = [['Commission', amount]];
       break;
     case 'payout-requested':

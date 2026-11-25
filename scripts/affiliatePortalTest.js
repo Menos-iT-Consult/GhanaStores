@@ -16,6 +16,7 @@ const payoutsPage = read('../src/pages/affiliate/AffiliatePayoutsPage.jsx');
 const programPage = read('../src/pages/AffiliateProgramPage.jsx');
 const welcomePage = read('../src/pages/WelcomePage.jsx');
 const affiliateModel = read('../models/affiliate.js');
+const paymentWebhooks = read('../services/paymentWebhooks.js');
 const affiliateLib = read('../lib/affiliate.js');
 const codeMigration = read('../db/migrations/002_short_affiliate_referral_codes.sql');
 const payoutMigration = read('../db/migrations/003_affiliate_payout_account_verification.sql');
@@ -36,6 +37,14 @@ const checks = [
   ['affiliate signup and payout-account updates send transactional notifications', /dispatchAffiliateNotification\(affiliate, 'welcome'\)/.test(routes) && /dispatchAffiliateNotification\(affiliate, 'payout-account-updated'\)/.test(routes)],
   ['referral notifications are dispatched after merchant registration commits', billingRoutes.indexOf('store = inserted.rows[0];') >= 0 && billingRoutes.indexOf("dispatchAffiliateNotification(referredAffiliate, 'referral'") > billingRoutes.indexOf('store = inserted.rows[0];')],
   ['payout request and commission notifications follow persisted records', routes.indexOf('const payout = await withTransaction') >= 0 && routes.indexOf("dispatchAffiliateNotification(req.affiliate, 'payout-requested'") > routes.indexOf('const payout = await withTransaction') && /if \(rows\[0\]\) \{[\s\S]{0,130}notifyAffiliateById\(affiliateId, 'commission'/.test(affiliateModel)],
+  ['successful direct and hosted subscription payments credit referred affiliates idempotently',
+    /createSubscriptionCommission/.test(billingRoutes)
+      && /createSubscriptionCommission\(\{[\s\S]{0,240}transactionRef: reference/.test(billingRoutes)
+      && /createSubscriptionCommission/.test(paymentWebhooks)
+      && /SELECT id, store_id, plan_id, amount, cycle, status, reference[\s\S]{0,120}FOR UPDATE/.test(paymentWebhooks)
+      && /ON CONFLICT \(transaction_ref\) WHERE status <> 'reversed'[\s\S]{0,100}status = 'paid'/.test(affiliateModel)
+      && /'paid', NOW\(\)\)\s+ON CONFLICT/.test(affiliateModel)
+      && /available affiliate balance/.test(read('../services/affiliateNotifications.js'))],
   ['affiliate admin payout decisions notify the affiliate after recording the transition', /recordAdminAction\(req,[\s\S]{0,500}notifyAffiliateById\(payout\.affiliate_id, `payout-\$\{status\}`/.test(read('../routes/admin/affiliateProgram.js'))],
   ['affiliate signup does not ask for payout MoMo details', !/momoNumber|momoNetwork/.test(accessPage) && /ALTER COLUMN momo_network DROP NOT NULL/.test(payoutMigration) && /ALTER COLUMN momo_number DROP NOT NULL/.test(payoutMigration)],
   ['affiliate dashboard verifies and saves payout account details through Paystack', /\/api\/affiliate\/payout-account\/verify/.test(dashboardPage) && /Verify and save payout account/.test(payoutsPage) && /resolvePaystackMomoAccountName/.test(routes) && /bank\/resolve/.test(paystackService)],

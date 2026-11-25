@@ -175,6 +175,62 @@ export async function recordCommission({ affiliateId, referralId, transactionRef
   return rows[0];
 }
 
+export async function createSubscriptionCommission({
+  storeId,
+  transactionRef,
+  planAmountGHS,
+  runQuery = query,
+}) {
+  const { rows: referralRows } = await runQuery(
+    `SELECT r.id AS referral_id, r.affiliate_id
+       FROM referrals r
+       JOIN affiliates a ON a.id = r.affiliate_id AND a.is_active = TRUE
+      WHERE r.referred_store_id = $1
+      FOR UPDATE OF r`,
+    [storeId],
+  );
+  const referral = referralRows[0];
+  if (!referral) return null;
+
+  const { commissionRatePercent } = await getAffiliateProgramSettings(runQuery);
+  const amount = Number(planAmountGHS);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Subscription commission requires a positive plan amount.');
+  }
+  const earned = Number((amount * commissionRatePercent / 100).toFixed(2));
+  const { rows } = await runQuery(
+    `INSERT INTO affiliate_commissions
+       (affiliate_id, referral_id, transaction_ref, plan_amount_ghs,
+        commission_rate, earned_amount_ghs, status, paid_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'paid', NOW())
+     ON CONFLICT (transaction_ref) WHERE status <> 'reversed'
+     DO UPDATE SET status = 'paid',
+                   plan_amount_ghs = EXCLUDED.plan_amount_ghs,
+                   commission_rate = EXCLUDED.commission_rate,
+                   earned_amount_ghs = EXCLUDED.earned_amount_ghs,
+                   paid_at = NOW()
+       WHERE affiliate_commissions.status = 'pending'
+     RETURNING id, affiliate_id, earned_amount_ghs, earned_at, status`,
+    [
+      referral.affiliate_id,
+      referral.referral_id,
+      transactionRef,
+      amount,
+      commissionRatePercent,
+      earned,
+    ],
+  );
+  if (!rows[0]) return null;
+
+  await runQuery(
+    `UPDATE referrals
+        SET status = 'active_paid', upgraded_at = COALESCE(upgraded_at, NOW())
+      WHERE id = $1`,
+    [referral.referral_id],
+  );
+  return rows[0];
+}
+
 // Fetch total earned commissions summary
 export async function fetchSummary(affiliateId) {
   const { rows } = await query(

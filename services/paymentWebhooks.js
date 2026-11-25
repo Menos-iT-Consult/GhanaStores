@@ -30,6 +30,8 @@ import { sendMerchantPushNotification } from './pushService.js';
 import { sendSubscriptionActiveSms } from './smsService.js';
 import { sendLifecycleEmail } from './emailService.js';
 import { managedOrderAmounts, roundGhs } from './managedPaymentSettings.js';
+import { createSubscriptionCommission } from '../models/affiliate.js';
+import { notifyAffiliateById } from './affiliateNotifications.js';
 
 /**
  * Find the order a gateway callback refers to. The reference we send is the
@@ -514,22 +516,51 @@ async function settleSubscription(sub, { provider, paidAmountGhs = null, gateway
   const cycle = sub.cycle || 'monthly';
   // Activate the tenant and close the payment row atomically, mirroring the
   // synchronous MTN path: plan_period_end is computed from the recorded cycle.
-  await withTransaction(async (t) => {
+  const settlement = await withTransaction(async (t) => {
+    const { rows: lockedRows } = await t.query(
+      `SELECT id, store_id, plan_id, amount, cycle, status, reference
+         FROM subscription_payments
+        WHERE id = $1
+        FOR UPDATE`,
+      [sub.id],
+    );
+    const lockedSub = lockedRows[0];
+    if (!lockedSub || lockedSub.status === 'PAID') {
+      return { processed: false, reason: 'Already settled.' };
+    }
+
     await t.query(
       `UPDATE stores
           SET status = 'ACTIVE', plan = $2, plan_cycle = $3,
               plan_period_end = NOW() + $4::INTERVAL
         WHERE id = $1 AND status <> 'SUSPENDED'`,
-      [sub.store_id, sub.plan_id, cycle, cycleInterval(cycle)],
+      [lockedSub.store_id, lockedSub.plan_id, cycle, cycleInterval(cycle)],
     );
-    await t.query(
+    const { rows: paidRows } = await t.query(
       `UPDATE subscription_payments
           SET status = 'PAID', provider = $2, gateway_reference = $3, paid_at = NOW(),
               period_start = NOW(), period_end = NOW() + $4::INTERVAL
-        WHERE id = $1 AND status <> 'PAID'`,
-      [sub.id, provider, gatewayReference, cycleInterval(cycle)],
+        WHERE id = $1 AND status <> 'PAID'
+        RETURNING id`,
+      [lockedSub.id, provider, gatewayReference, cycleInterval(cycle)],
     );
+    if (!paidRows[0]) return { processed: false, reason: 'Already settled.' };
+
+    const commission = await createSubscriptionCommission({
+      storeId: lockedSub.store_id,
+      transactionRef: lockedSub.reference,
+      planAmountGHS: lockedSub.amount,
+      runQuery: (text, params) => t.query(text, params),
+    });
+    return { processed: true, commission };
   });
+
+  if (!settlement.processed) return settlement;
+  if (settlement.commission) {
+    void notifyAffiliateById(settlement.commission.affiliate_id, 'commission', {
+      amountGhs: settlement.commission.earned_amount_ghs,
+    });
+  }
 
   console.log(
     `[payment-webhook] subscription ${sub.reference || sub.id} settled via ${provider} `

@@ -22,9 +22,9 @@ import { decryptSecret } from '../services/secretBox.js';
 import { verifyTotp } from '../services/totpService.js';
 import { billingCronHandler } from './billingCronRoute.js';
 import { cycleInterval, listPublicPlans, loadPlanCatalog, resolveOffer } from '../services/planCatalog.js';
-import { findByReferralCode } from '../models/affiliate.js';
+import { createSubscriptionCommission, findByReferralCode } from '../models/affiliate.js';
 import { isValidReferralCode } from '../lib/affiliate.js';
-import { dispatchAffiliateNotification } from '../services/affiliateNotifications.js';
+import { dispatchAffiliateNotification, notifyAffiliateById } from '../services/affiliateNotifications.js';
 import { findApprovedPartnerByCode } from '../models/partner.js';
 
 const router = Router();
@@ -557,15 +557,26 @@ router.post('/subscribe', requireSeller, async (req, res, next) => {
             WHERE id = $1`,
           [attemptId, collected.provider || 'MTN', collected.reference || reference, cycleInterval(cycle)],
         );
-        return activated.rows[0];
+        const commission = await createSubscriptionCommission({
+          storeId: req.auth.sub,
+          transactionRef: reference,
+          planAmountGHS: amountGhs,
+          runQuery: (text, params) => t.query(text, params),
+        });
+        return { store: activated.rows[0], commission };
       });
 
+      if (done.commission) {
+        void notifyAffiliateById(done.commission.affiliate_id, 'commission', {
+          amountGhs: done.commission.earned_amount_ghs,
+        });
+      }
       return res.json({
         success: true,
         message: `${plan.name} (${cycle}) activated for GHS ${amountGhs.toFixed(2)} via ${collected.provider || 'MTN'}. Your storefront stays live.`,
-        store: done,
+        store: done.store,
         plan: { id: plan.id, name: plan.name, cycle, amountGhs },
-        periodEnd: done.plan_period_end,
+        periodEnd: done.store.plan_period_end,
         provider: collected.provider || 'MTN',
         dryRun: Boolean(collected.dryRun),
       });

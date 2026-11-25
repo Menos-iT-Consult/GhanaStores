@@ -17,7 +17,7 @@ function affiliateSmsMessage(affiliate, event, details) {
     case 'referral':
       return `Hi ${firstName}, ${String(details.storeName || 'a new store')} joined DiDwa with your referral code. View activity: ${dashboardUrl}`;
     case 'commission':
-      return `Hi ${firstName}, a commission of ${amount} was recorded and is pending payout eligibility. View details: ${dashboardUrl}`;
+      return `Hi ${firstName}, a commission of ${amount} was added to your available affiliate balance. View details: ${dashboardUrl}`;
     case 'payout-requested':
       return `Hi ${firstName}, your ${amount} affiliate payout request was received and is pending review.`;
     case 'payout-paid':
