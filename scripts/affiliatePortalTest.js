@@ -19,6 +19,8 @@ const affiliateModel = read('../models/affiliate.js');
 const paymentWebhooks = read('../services/paymentWebhooks.js');
 const affiliateLib = read('../lib/affiliate.js');
 const codeMigration = read('../db/migrations/002_short_affiliate_referral_codes.sql');
+const affiliateMigration = read('../db/migrations/001_affiliate_program.sql');
+const commissionIndexMigration = read('../db/migrations/006_affiliate_commission_transaction_unique.sql');
 const payoutMigration = read('../db/migrations/003_affiliate_payout_account_verification.sql');
 const paystackService = read('../services/paystackPlatform.js');
 
@@ -45,6 +47,11 @@ const checks = [
       && /ON CONFLICT \(transaction_ref\) WHERE status <> 'reversed'[\s\S]{0,100}status = 'paid'/.test(affiliateModel)
       && /'paid', NOW\(\)\)\s+ON CONFLICT/.test(affiliateModel)
       && /available affiliate balance/.test(read('../services/affiliateNotifications.js'))],
+  ['affiliate referral and commission stats count persisted referrals and exclude reversed commissions',
+    /FROM referrals\s+WHERE affiliate_id = \$1\) AS referred_count/.test(routes)
+      && /status IN \('pending', 'paid'\)/.test(routes)
+      && /CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_tx_unique/.test(affiliateMigration)
+      && /CREATE UNIQUE INDEX idx_commissions_tx_unique[\s\S]{0,100}WHERE status <> 'reversed'/.test(commissionIndexMigration)],
   ['affiliate admin payout decisions notify the affiliate after recording the transition', /recordAdminAction\(req,[\s\S]{0,500}notifyAffiliateById\(payout\.affiliate_id, `payout-\$\{status\}`/.test(read('../routes/admin/affiliateProgram.js'))],
   ['affiliate signup does not ask for payout MoMo details', !/momoNumber|momoNetwork/.test(accessPage) && /ALTER COLUMN momo_network DROP NOT NULL/.test(payoutMigration) && /ALTER COLUMN momo_number DROP NOT NULL/.test(payoutMigration)],
   ['affiliate dashboard verifies and saves payout account details through Paystack', /\/api\/affiliate\/payout-account\/verify/.test(dashboardPage) && /Verify and save payout account/.test(payoutsPage) && /resolvePaystackMomoAccountName/.test(routes) && /bank\/resolve/.test(paystackService)],

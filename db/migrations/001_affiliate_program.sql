@@ -88,7 +88,7 @@ CREATE INDEX IF NOT EXISTS idx_commissions_affiliate ON affiliate_commissions(af
 CREATE INDEX IF NOT EXISTS idx_commissions_status ON affiliate_commissions(status);
 CREATE INDEX IF NOT EXISTS idx_commissions_earned_at ON affiliate_commissions(earned_at);
 -- Prevent duplicate commission for same transaction
-CREATE INDEX IF NOT EXISTS idx_commissions_tx_unique ON affiliate_commissions(transaction_ref) WHERE status <> 'reversed';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_tx_unique ON affiliate_commissions(transaction_ref) WHERE status <> 'reversed';
 
 -- --------------------------------------------------------
 -- 5. affiliate_payouts - Payout requests to MoMo

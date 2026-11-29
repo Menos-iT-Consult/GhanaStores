@@ -140,16 +140,19 @@ router.get('/dashboard', requirePartner, async (req, res, next) => {
            FROM partner_network pn
           WHERE pn.partner_id = $1 AND pn.relationship = 'merchant'
          UNION
+         SELECT s.id AS store_id
+           FROM stores s
+          WHERE s.referred_by_partner_id = $1
+          UNION
          SELECT r.referred_store_id AS store_id
            FROM partner_network pn
            JOIN referrals r ON r.affiliate_id = pn.affiliate_id
           WHERE pn.partner_id = $1 AND pn.relationship = 'affiliate'
        )
        SELECT
-         (SELECT COUNT(*)::int
-            FROM partner_network pn JOIN stores s ON s.id = pn.merchant_id
-           WHERE pn.partner_id = $1 AND pn.relationship = 'merchant'
-             AND s.status = 'ACTIVE') AS active_merchants,
+         (SELECT COUNT(DISTINCT s.id)::int
+            FROM network_stores ns JOIN stores s ON s.id = ns.store_id
+           WHERE s.status = 'ACTIVE') AS active_merchants,
          (SELECT COUNT(*)::int
             FROM partner_network pn JOIN affiliates a ON a.id = pn.affiliate_id
            WHERE pn.partner_id = $1 AND pn.relationship = 'affiliate'

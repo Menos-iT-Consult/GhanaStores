@@ -140,6 +140,10 @@ reserved platform host and displays the partner portal, while Central Admin
 manages applications, individual override rates, network views, and MoMo payout
 decisions under **Configuration > Strategic partners**.
 
+The partner dashboard's active-merchant count includes both merchants directly
+attributed to the partner and merchants referred by affiliates recruited into
+the partner's network.
+
 Apply the canonical base schema and affiliate migrations before the partner
 migration. In production, run `db:partners` once with `DATABASE_URL` set to the
 same production database used by the API; do not rely on the app's automatic
@@ -152,7 +156,11 @@ npm run db:partners
 ```
 
 `npm run db:partners` checks that the base and affiliate tables exist before
-applying migrations 004 and 005, then verifies all four partner tables. If the
+applying migrations 004 through 006, then verifies all four partner tables.
+Migration 006 enforces unique non-reversed affiliate commission transaction
+references, which is required for idempotent subscription commission settlement.
+It stops with an explicit error if duplicate active transaction references need
+review before the unique index can be created. If the
 partner application endpoint returns `relation "partners" does not exist`,
 apply these migrations to the API's configured production database and retry
 the request.

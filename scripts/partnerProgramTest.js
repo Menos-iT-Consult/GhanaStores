@@ -3,6 +3,7 @@ import fs from 'node:fs';
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 const migration = read('../db/migrations/004_partner_program.sql');
 const customCodeMigration = read('../db/migrations/005_custom_partner_referral_codes.sql');
+const commissionIndexMigration = read('../db/migrations/006_affiliate_commission_transaction_unique.sql');
 const api = read('../routes/partnerApiRoutes.js');
 const adminApi = read('../routes/admin/partners.js');
 const auth = read('../middleware/authMiddleware.js');
@@ -38,6 +39,15 @@ const checks = [
     /orders_partner_override_trigger/.test(migration)
       && /affiliate_commissions_partner_override_trigger/.test(migration)
       && /ON CONFLICT \(partner_id, source_type, source_id\)/.test(migration)],
+  ['active merchant count covers direct partner stores and stores referred by recruited affiliates',
+    /WITH network_stores AS \([\s\S]{0,700}s\.referred_by_partner_id = \$1[\s\S]{0,700}COUNT\(DISTINCT s\.id\)::int[\s\S]{0,180}FROM network_stores ns JOIN stores s ON s\.id = ns\.store_id[\s\S]{0,100}s\.status = 'ACTIVE'/.test(api)],
+  ['subscription commission idempotency has a partial unique transaction index and an upgrade migration',
+    /CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_tx_unique/.test(read('../db/migrations/001_affiliate_program.sql'))
+      && /DROP INDEX IF EXISTS idx_commissions_tx_unique[\s\S]{0,120}CREATE UNIQUE INDEX idx_commissions_tx_unique[\s\S]{0,100}WHERE status <> 'reversed'/.test(commissionIndexMigration)
+      && /HAVING COUNT\(\*\) > 1/.test(commissionIndexMigration)
+      && /RAISE EXCEPTION/.test(commissionIndexMigration)
+      && /006_affiliate_commission_transaction_unique\.sql/.test(read('../scripts/applyAffiliateMigration.js'))
+      && /006_affiliate_commission_transaction_unique\.sql/.test(partnerRunner)],
   ['partial managed-payment refunds reduce partner GMV overrides idempotently',
     /UPDATE partner_ledgers[\s\S]{0,500}source_type = 'merchant_gmv'/.test(webhooks)
       && /base_amount_ghs = GREATEST\(base_amount_ghs - \$2, 0\)/.test(webhooks)],
@@ -134,6 +144,7 @@ const checks = [
       && /to_regclass\(relation_name\)/.test(partnerRunner)
       && /004_partner_program\.sql/.test(partnerRunner)
       && /005_custom_partner_referral_codes\.sql/.test(partnerRunner)
+      && /006_affiliate_commission_transaction_unique\.sql/.test(partnerRunner)
       && /partners, partner_network, partner_ledgers, partner_payouts/.test(partnerRunner)],
   ['partner sign-in and payout routes have dedicated rate limits',
     /\/api\/partners\/login', authLimiter/.test(server)

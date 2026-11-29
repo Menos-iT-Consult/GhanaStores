@@ -8,6 +8,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const migrationPaths = [
   path.join(scriptDir, '..', 'db', 'migrations', '004_partner_program.sql'),
   path.join(scriptDir, '..', 'db', 'migrations', '005_custom_partner_referral_codes.sql'),
+  path.join(scriptDir, '..', 'db', 'migrations', '006_affiliate_commission_transaction_unique.sql'),
 ];
 const connectionString = String(process.env.DATABASE_URL || '').trim();
 
