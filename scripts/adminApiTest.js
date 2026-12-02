@@ -135,11 +135,16 @@ const PAGE_ENDPOINTS = [
 
 const merchantControls = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'admin', 'MerchantControls.jsx'), 'utf8');
 const newsletterPage = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'admin', 'AdminNewsletter.jsx'), 'utf8');
+const adminUi = fs.readFileSync(path.join(ROOT, 'src', 'components', 'admin', 'ui.jsx'), 'utf8');
 const newsletterRoutes = fs.readFileSync(path.join(ADMIN_DIR, 'newsletterRoutes.js'), 'utf8');
 const affiliatePage = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'admin', 'AdminAffiliateProgram.jsx'), 'utf8');
 const platformSettingsPage = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'admin', 'AdminPlatformSettings.jsx'), 'utf8');
 log('merchant controls import every rendered icon', /Calendar,\s*ShieldAlert,\s*Users,\s*Wallet/.test(merchantControls));
 log('newsletter imports Select and submits its chosen store id', /Alert,\s*Select/.test(newsletterPage) && /storeId:\s*selectedStoreId/.test(newsletterPage));
+log('newsletter merchant-load errors show their message and retry the merchant request',
+  /ErrorBanner error=\{merchants\.error\} onRetry=\{merchants\.reload\}/.test(newsletterPage)
+  && /export function Alert\(\{ tone = 'danger', className = '', children \}\)/.test(adminUi)
+  && /\{children\}/.test(adminUi));
 log('newsletter recipient radio groups render without the crashing options-based RadioGroup',
   !/RadioGroup/.test(newsletterPage)
   && /name='emailRecipientType'[\s\S]*checked=\{emailRecipientType === 'all'\}/.test(newsletterPage)

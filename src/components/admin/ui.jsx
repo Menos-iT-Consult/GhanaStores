@@ -418,15 +418,22 @@ export function Input({ placeholder = "", className = "", type = "text", onChang
     />
   )
 }
-export function Alert({ error, onRetry }) {
+const ALERT_TONES = {
+  danger: 'border-red-500 bg-red-100 text-red-700',
+  warning: 'border-amber-500 bg-amber-50 text-amber-800',
+  success: 'border-emerald-500 bg-emerald-50 text-emerald-800',
+  info: 'border-blue-500 bg-blue-50 text-blue-800',
+};
+
+export function Alert({ tone = 'danger', className = '', children }) {
   return (
-    <div className="rounded-lg p-4 border-l-4 border-red-500 bg-red-100">
-      <p className="text-sm text-red-700">{error}</p>
-      <button onClick={onRetry} className="mt-2 rounded bg-red-200 px-3 py-1 text-sm text-red-700">
-        Retry
-      </button>
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={cx('rounded-lg border-l-4 p-4 text-sm', ALERT_TONES[tone] || ALERT_TONES.info, className)}
+    >
+      {children}
     </div>
-  )
+  );
 }
 export function Label({ className, ...props }) {
   return <label className={className} {...props} />

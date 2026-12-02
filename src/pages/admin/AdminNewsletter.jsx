@@ -181,7 +181,7 @@ export default function AdminNewsletter() {
                 disabled={merchants.loading}
               />
               {merchants.error && (
-                <Alert tone='danger' className='mt-2'>{merchants.error}</Alert>
+                <ErrorBanner error={merchants.error} onRetry={merchants.reload} />
               )}
             </div>
             {!selectedStoreId && (
