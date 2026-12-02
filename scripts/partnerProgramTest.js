@@ -40,7 +40,10 @@ const checks = [
       && /affiliate_commissions_partner_override_trigger/.test(migration)
       && /ON CONFLICT \(partner_id, source_type, source_id\)/.test(migration)],
   ['active merchant count covers direct partner stores and stores referred by recruited affiliates',
-    /WITH network_stores AS \([\s\S]{0,700}s\.referred_by_partner_id = \$1[\s\S]{0,700}COUNT\(DISTINCT s\.id\)::int[\s\S]{0,180}FROM network_stores ns JOIN stores s ON s\.id = ns\.store_id[\s\S]{0,100}s\.status = 'ACTIVE'/.test(api)],
+    /WITH network_stores AS \([\s\S]{0,700}s\.referred_by_partner_id = \$1[\s\S]{0,700}COUNT\(DISTINCT s\.id\)::int[\s\S]{0,180}FROM network_stores ns JOIN stores s ON s\.id = ns\.store_id[\s\S]{0,100}s\.status = 'ACTIVE'/.test(api)
+      && /COUNT\(DISTINCT s\.id\)::int[\s\S]{0,160}FROM network_stores ns JOIN stores s ON s\.id = ns\.store_id\) AS referred_merchants/.test(api)
+      && /Referred merchants/.test(read('../src/pages/partner/PartnerReferralsPage.jsx'))
+      && /stats\.referred_merchants/.test(read('../src/pages/partner/PartnerReferralsPage.jsx'))],
   ['subscription commission idempotency has a partial unique transaction index and an upgrade migration',
     /CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_tx_unique/.test(read('../db/migrations/001_affiliate_program.sql'))
       && /DROP INDEX IF EXISTS idx_commissions_tx_unique[\s\S]{0,120}CREATE UNIQUE INDEX idx_commissions_tx_unique[\s\S]{0,100}WHERE status <> 'reversed'/.test(commissionIndexMigration)

@@ -151,6 +151,8 @@ router.get('/dashboard', requirePartner, async (req, res, next) => {
        )
        SELECT
          (SELECT COUNT(DISTINCT s.id)::int
+            FROM network_stores ns JOIN stores s ON s.id = ns.store_id) AS referred_merchants,
+         (SELECT COUNT(DISTINCT s.id)::int
             FROM network_stores ns JOIN stores s ON s.id = ns.store_id
            WHERE s.status = 'ACTIVE') AS active_merchants,
          (SELECT COUNT(*)::int

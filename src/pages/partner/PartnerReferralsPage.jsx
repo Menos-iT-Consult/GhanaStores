@@ -17,8 +17,8 @@ export default function PartnerReferralsPage({ stats, referralLinks, onError, on
     <div className="space-y-6">
       <section className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Active merchants</p>
-          <p className="mt-2 text-3xl font-extrabold text-slate-900">{Number(stats.active_merchants || 0).toLocaleString()}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Referred merchants</p>
+          <p className="mt-2 text-3xl font-extrabold text-slate-900">{Number(stats.referred_merchants || 0).toLocaleString()}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Active affiliates</p>
