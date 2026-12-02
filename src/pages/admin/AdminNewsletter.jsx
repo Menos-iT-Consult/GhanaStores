@@ -12,6 +12,7 @@ import {
 
 export default function AdminNewsletter() {
   const merchants = useAdminList('/api/admin/merchants', { params: { rowsKey: 'merchants' }, limit: 100 });
+  const [audience, setAudience] = useState('customers');
   const [selectedStoreId, setSelectedStoreId] = useState('');
   const customers = useAdminList('/api/admin/customers', {
     params: { rowsKey: 'customers', storeId: selectedStoreId },
@@ -52,6 +53,22 @@ export default function AdminNewsletter() {
     setEmailSendError('');
     setSmsSendError('');
   };
+  const selectAudience = (nextAudience) => {
+    setAudience(nextAudience);
+    setEmailRecipientType(nextAudience === 'merchants' ? 'selected' : 'all');
+    setSmsRecipientType(nextAudience === 'merchants' ? 'selected' : 'all');
+    if (nextAudience === 'customers') {
+      merchants.setTerm('');
+      merchants.setPage(1);
+    }
+    setEmailSelectedIds(new Set());
+    setSmsSelectedIds(new Set());
+    setEmailSendResult(null);
+    setSmsSendResult(null);
+    setEmailSendError('');
+    setSmsSendError('');
+  };
+  const recipientLabel = audience === 'customers' ? 'customers' : 'merchants';
 
   /* ---- Email helpers ---- */
   const toggleEmailSelection = useCallback((id) => {
@@ -94,9 +111,11 @@ export default function AdminNewsletter() {
       const json = await adminApi.post('/api/admin/newsletter/send-email', {
         subject: emailSubject.trim(),
         message: emailMessage.trim(),
+        audience,
         recipientType: emailRecipientType,
-        customerIds: emailRecipientType === 'selected' ? Array.from(emailSelectedIds) : [],
-        storeId: selectedStoreId,
+        customerIds: audience === 'customers' && emailRecipientType === 'selected' ? Array.from(emailSelectedIds) : [],
+        merchantIds: audience === 'merchants' && emailRecipientType === 'selected' ? Array.from(emailSelectedIds) : [],
+        storeId: audience === 'customers' ? selectedStoreId : undefined,
       });
       setEmailSendResult(json);
       setEmailSubject('');
@@ -108,7 +127,7 @@ export default function AdminNewsletter() {
     } finally {
       setEmailSending(false);
     }
-  }, [emailSubject, emailMessage, emailRecipientType, emailSelectedIds, selectedStoreId]);
+  }, [emailSubject, emailMessage, audience, emailRecipientType, emailSelectedIds, selectedStoreId]);
 
   /* ---- SMS helpers ---- */
   const toggleSmsSelection = useCallback((id) => {
@@ -145,9 +164,11 @@ export default function AdminNewsletter() {
     try {
       const json = await adminApi.post('/api/admin/newsletter/send-sms', {
         message: smsMessage.trim(),
+        audience,
         recipientType: smsRecipientType,
-        customerIds: smsRecipientType === 'selected' ? Array.from(smsSelectedIds) : [],
-        storeId: selectedStoreId,
+        customerIds: audience === 'customers' && smsRecipientType === 'selected' ? Array.from(smsSelectedIds) : [],
+        merchantIds: audience === 'merchants' && smsRecipientType === 'selected' ? Array.from(smsSelectedIds) : [],
+        storeId: audience === 'customers' ? selectedStoreId : undefined,
       });
       setSmsSendResult(json);
       setSmsMessage('');
@@ -158,7 +179,7 @@ export default function AdminNewsletter() {
     } finally {
       setSmsSending(false);
     }
-  }, [smsMessage, smsRecipientType, smsSelectedIds, selectedStoreId]);
+  }, [smsMessage, audience, smsRecipientType, smsSelectedIds, selectedStoreId]);
 
   return (
     <>
@@ -168,23 +189,53 @@ export default function AdminNewsletter() {
       />
 
       <Panel className='mt-6'>
-        <PageHeader title='Choose Merchant' subtitle='Send newsletters to customers of a specific merchant' />
+        <PageHeader title='Choose Recipients' subtitle='Send campaigns to customers or platform merchants' />
         <Panel className='mt-6 p-6'>
           <div className='space-y-4'>
-            <div>
-              <Label>Merchant</Label>
-              <Select
-                value={selectedStoreId || ''}
-                onChange={selectStore}
-                placeholder='Select a merchant...'
-                options={[{ value: '', label: 'Select a merchant...' }, ...merchantOptions]}
-                disabled={merchants.loading}
-              />
-              {merchants.error && (
-                <ErrorBanner error={merchants.error} onRetry={merchants.reload} />
-              )}
-            </div>
-            {!selectedStoreId && (
+            <fieldset className='flex flex-wrap gap-4' disabled={emailSending || smsSending}>
+              <Label className='flex items-center gap-2'>
+                <input
+                  type='radio'
+                  name='newsletterAudience'
+                  value='customers'
+                  checked={audience === 'customers'}
+                  onChange={() => selectAudience('customers')}
+                  className='peer cursor-pointer'
+                />
+                <span className='text-sm font-medium'>Customers of a merchant</span>
+              </Label>
+              <Label className='flex items-center gap-2'>
+                <input
+                  type='radio'
+                  name='newsletterAudience'
+                  value='merchants'
+                  checked={audience === 'merchants'}
+                  onChange={() => selectAudience('merchants')}
+                  className='peer cursor-pointer'
+                />
+                <span className='text-sm font-medium'>Platform merchants</span>
+              </Label>
+            </fieldset>
+            {audience === 'customers' ? (
+              <div>
+                <Label>Merchant</Label>
+                <Select
+                  value={selectedStoreId || ''}
+                  onChange={selectStore}
+                  placeholder='Select a merchant...'
+                  options={[{ value: '', label: 'Select a merchant...' }, ...merchantOptions]}
+                  disabled={merchants.loading}
+                />
+                {merchants.error && (
+                  <ErrorBanner error={merchants.error} onRetry={merchants.reload} />
+                )}
+              </div>
+            ) : (
+              <Alert tone='info'>
+                Merchant campaigns use each platform merchant's registered email address or phone number.
+              </Alert>
+            )}
+            {audience === 'customers' && !selectedStoreId && (
               <Alert tone='warning'>
                 Select a merchant to see their customers and send newsletters or SMS.
               </Alert>
@@ -193,12 +244,12 @@ export default function AdminNewsletter() {
         </Panel>
       </Panel>
 
-      {selectedStoreId ? (
+      {audience === 'merchants' || selectedStoreId ? (
         <>
       <Panel className='drop-shadow-sm'>
         <PageHeader
           title='Email Newsletter'
-          subtitle='Send email campaigns to customers with email addresses'
+          subtitle={`Send email campaigns to ${recipientLabel} with email addresses`}
         />
         <Panel className='mt-6 p-6'>
           <div className='space-y-4'>
@@ -250,7 +301,7 @@ export default function AdminNewsletter() {
                     onChange={(e) => setEmailRecipientType(e.target.value)}
                     className='peer cursor-pointer'
                   />
-                  <span className='text-sm font-medium'>Send to all customers</span>
+                  <span className='text-sm font-medium'>Send to all {recipientLabel}</span>
                 </Label>
                 <Label className='flex items-center gap-2'>
                   <input
@@ -261,13 +312,13 @@ export default function AdminNewsletter() {
                     onChange={(e) => setEmailRecipientType(e.target.value)}
                     className='peer cursor-pointer'
                   />
-                  <span className='text-sm font-medium'>Send to selected customers</span>
+                  <span className='text-sm font-medium'>Send to selected {recipientLabel}</span>
                 </Label>
               </fieldset>
             </div>
             {!emailHasRecipients && (
               <Alert tone='warning' className='mt-2'>
-                No recipients selected. Please select customers from the table above, or keep Send to all customers.
+                No recipients selected. Select {recipientLabel} from the table below, or choose Send to all {recipientLabel}.
               </Alert>
             )}
             {emailSendError && (
@@ -295,7 +346,7 @@ export default function AdminNewsletter() {
       <Panel className='drop-shadow-sm mt-8'>
         <PageHeader
           title='SMS'
-          subtitle='Send bulk messages to customers with phone numbers'
+          subtitle={`Send bulk messages to ${recipientLabel} with phone numbers`}
         />
         <Panel className='mt-6 p-6'>
           <div className='space-y-4'>
@@ -342,7 +393,7 @@ export default function AdminNewsletter() {
                     onChange={(e) => setSmsRecipientType(e.target.value)}
                     className='peer cursor-pointer'
                   />
-                  <span className='text-sm font-medium'>Send to all customers</span>
+                  <span className='text-sm font-medium'>Send to all {recipientLabel}</span>
                 </Label>
                 <Label className='flex items-center gap-2'>
                   <input
@@ -353,14 +404,14 @@ export default function AdminNewsletter() {
                     onChange={(e) => setSmsRecipientType(e.target.value)}
                     className='peer cursor-pointer'
                   />
-                  <span className='text-sm font-medium'>Send to selected customers</span>
+                  <span className='text-sm font-medium'>Send to selected {recipientLabel}</span>
                   <span className='text-xs text-slate-500 ml-2'>({smsSelectedIds.size})</span>
                 </Label>
               </fieldset>
             </div>
             {!smsHasRecipients && (
               <Alert tone='warning' className='mt-2'>
-                No recipients selected. Please select customers from the table above, or keep Send to all customers.
+                No recipients selected. Select {recipientLabel} from the table below, or choose Send to all {recipientLabel}.
               </Alert>
             )}
             {smsSendError && (
@@ -384,25 +435,50 @@ export default function AdminNewsletter() {
         </Panel>
       </Panel>
 
-      {/* Customer selector table */}
+      {/* Recipient selector table */}
       <Panel className='mt-8'>
-        <PageHeader title='Send to customers' subtitle='Check the boxes to select customers for a specific campaign' />
+        <PageHeader
+          title={`Send to ${recipientLabel}`}
+          subtitle={`Check the boxes to select ${recipientLabel} for a specific campaign`}
+        />
         <Panel className='mt-6 p-6'>
-          {customers.error ? (
-            <div className='p-5'>
-              <ErrorBanner error={customers.error} onRetry={customers.reload} />
+          {audience === 'merchants' && (
+            <div className='mb-4 max-w-md'>
+              <Label>Search merchants</Label>
+              <Input
+                value={merchants.term}
+                onChange={(event) => merchants.setTerm(event.target.value)}
+                placeholder='Search by merchant name, email or phone'
+              />
             </div>
-          ) : customers.loading ? (
-            <LoadingBlock label='Loading customers...' />
+          )}
+          {(audience === 'customers' ? customers.error : merchants.error) ? (
+            <div className='p-5'>
+              <ErrorBanner
+                error={audience === 'customers' ? customers.error : merchants.error}
+                onRetry={audience === 'customers' ? customers.reload : merchants.reload}
+              />
+            </div>
+          ) : (audience === 'customers' ? customers.loading : merchants.loading) ? (
+            <LoadingBlock label={`Loading ${recipientLabel}...`} />
           ) : (
             <>
+              {audience === 'merchants' && merchants.total > 0 && (
+                <p className='mb-3 text-sm text-slate-500'>
+                  {merchants.total.toLocaleString()} merchant{merchants.total === 1 ? '' : 's'} available.
+                  {merchants.pages > 1 ? ' Selected recipients can be chosen across pages.' : ''}
+                </p>
+              )}
               <DataTable
-                rows={customers.rows}
+                rows={audience === 'customers' ? customers.rows : merchants.rows}
+                empty={<EmptyState title={`No ${recipientLabel} found.`} />}
                 columns={[
                   {
                     key: 'name',
-                    label: 'Customer',
-                    render: (row) => row.name || 'Unnamed',
+                    label: audience === 'customers' ? 'Customer' : 'Merchant / owner',
+                    render: (row) => audience === 'customers'
+                      ? row.name || 'Unnamed'
+                      : `${row.ownerName ? `${row.ownerName} - ` : ''}${row.name || 'Unnamed'}`,
                   },
                   {
                     key: 'emailSelection',
@@ -448,12 +524,33 @@ export default function AdminNewsletter() {
                   },
                 ]}
               />
+              {audience === 'merchants' && merchants.pages > 1 && (
+                <div className='flex items-center justify-end gap-3 border-t mt-3 px-3 py-2'>
+                  <Button
+                    tone='ghost'
+                    disabled={merchants.page <= 1}
+                    onClick={() => merchants.setPage(merchants.page - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <span className='text-xs font-bold text-slate-600'>
+                    Page {merchants.page} of {merchants.pages}
+                  </span>
+                  <Button
+                    tone='ghost'
+                    disabled={merchants.page >= merchants.pages}
+                    onClick={() => merchants.setPage(merchants.page + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
               <div className='flex items-center justify-between px-3 py-2 border-t mt-3'>
                 <span className='text-sm text-slate-600'>
-                  {emailSelectedIds.size} customer{emailSelectedIds.size === 1 ? '' : 's'} selected for email
+                  {emailSelectedIds.size} {recipientLabel} selected for email
                 </span>
                 <span className='text-sm text-slate-600'>
-                  {smsSelectedIds.size} customer{smsSelectedIds.size === 1 ? '' : 's'} selected for SMS
+                  {smsSelectedIds.size} {recipientLabel} selected for SMS
                 </span>
               </div>
             </>

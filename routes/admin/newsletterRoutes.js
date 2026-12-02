@@ -57,18 +57,63 @@ async function resolveCustomers({ recipientType = 'all', customerIds = [], store
   return rows;
 }
 
+/**
+ * Resolve platform merchants using their registered contact details.
+ * @returns {Promise<Array<{id, name, store_name, email, phone}>>}
+ */
+async function resolveMerchants({ recipientType = 'all', merchantIds = [] } = {}) {
+  const params = [];
+  const filters = [`(NULLIF(BTRIM(s.email), '') IS NOT NULL OR NULLIF(BTRIM(s.phone), '') IS NOT NULL)`];
+
+  if (recipientType === 'selected') {
+    if (!Array.isArray(merchantIds)) return [];
+    const validIds = merchantIds.filter((id) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    );
+    if (!validIds.length) return [];
+    params.push(validIds);
+    filters.push(`s.id = ANY($${params.length}::uuid[])`);
+  }
+
+  const { rows } = await query(
+    `SELECT s.id,
+            COALESCE(NULLIF(BTRIM(s.owner_name), ''), s.name) AS name,
+            s.name AS store_name,
+            NULLIF(BTRIM(s.email), '') AS email,
+            NULLIF(BTRIM(s.phone), '') AS phone
+       FROM stores s
+      WHERE ${filters.join(' AND ')}
+       ORDER BY s.name`,
+    params,
+  );
+  return rows;
+}
+
+async function resolveNewsletterRecipients({ audience = 'customers', recipientType, customerIds, merchantIds, storeId } = {}) {
+  if (audience === 'merchants') {
+    return resolveMerchants({ recipientType, merchantIds });
+  }
+  return resolveCustomers({ recipientType, customerIds, storeId });
+}
+
 /* ------------------------------------------------------------------ */
 /*  Send Email Newsletter                                             */
 /* ------------------------------------------------------------------ */
 
 /**
  * POST /api/admin/newsletter/send-email
- * Body: { subject, message, recipientType: 'all' | 'selected', customerIds?: string[] }
+ * Body: { subject, message, audience?: 'customers' | 'merchants', recipientType: 'all' | 'selected' }
  */
 router.post('/newsletter/send-email', requireAdmin, async (req, res, next) => {
   try {
-    const { subject, message, recipientType = 'all', customerIds = [], storeId } = req.body || {};
-    if (!uuidParam(storeId)) {
+    const {
+      subject, message, audience = 'customers', recipientType = 'all',
+      customerIds = [], merchantIds = [], storeId,
+    } = req.body || {};
+    if (!['customers', 'merchants'].includes(audience)) {
+      return res.status(400).json({ error: 'Audience must be customers or merchants.' });
+    }
+    if (audience === 'customers' && !uuidParam(storeId)) {
       return res.status(400).json({ error: 'Select a valid merchant before sending a newsletter.' });
     }
 
@@ -88,26 +133,28 @@ router.post('/newsletter/send-email', requireAdmin, async (req, res, next) => {
       return res.status(400).json({ error: 'Recipient type must be all or selected.' });
     }
 
-    const rows = await resolveCustomers({ recipientType, customerIds, storeId });
+    const rows = await resolveNewsletterRecipients({
+      audience, recipientType, customerIds, merchantIds, storeId,
+    });
     if (!rows.length) {
       return res.json({
         success: true,
         sent: 0,
         failed: 0,
-        message: 'No customers found to send to.',
+        message: `No ${audience} found to send to.`,
       });
     }
 
-    const emailCustomers = rows.filter((customer) => customer.email);
+    const emailRecipients = rows.filter((recipient) => recipient.email);
 
     let emailSent = 0;
     let emailFailed = 0;
 
-    for (const customer of emailCustomers) {
+    for (const recipient of emailRecipients) {
       const result = await sendEmail({
-        to: customer.email,
-        subject: personalizeNewsletterContent(subject.trim(), customer),
-        text: personalizeNewsletterContent(message.trim(), customer),
+        to: recipient.email,
+        subject: personalizeNewsletterContent(subject.trim(), recipient),
+        text: personalizeNewsletterContent(message.trim(), recipient),
       });
       if (result.sent) emailSent++;
       else emailFailed++;
@@ -118,9 +165,10 @@ router.post('/newsletter/send-email', requireAdmin, async (req, res, next) => {
       targetType: 'newsletter',
       targetId: null,
       detail: {
+        audience,
         recipientType,
-        customerCount: rows.length,
-        emailCount: emailCustomers.length,
+        recipientCount: rows.length,
+        emailCount: emailRecipients.length,
         emailSent,
         emailFailed,
         subject: subject.trim().substring(0, 100),
@@ -144,12 +192,18 @@ router.post('/newsletter/send-email', requireAdmin, async (req, res, next) => {
 
 /**
  * POST /api/admin/newsletter/send-sms
- * Body: { message, recipientType: 'all' | 'selected', customerIds?: string[] }
+ * Body: { message, audience?: 'customers' | 'merchants', recipientType: 'all' | 'selected' }
  */
 router.post('/newsletter/send-sms', requireAdmin, async (req, res, next) => {
   try {
-    const { message, recipientType = 'all', customerIds = [], storeId } = req.body || {};
-    if (!uuidParam(storeId)) {
+    const {
+      message, audience = 'customers', recipientType = 'all',
+      customerIds = [], merchantIds = [], storeId,
+    } = req.body || {};
+    if (!['customers', 'merchants'].includes(audience)) {
+      return res.status(400).json({ error: 'Audience must be customers or merchants.' });
+    }
+    if (audience === 'customers' && !uuidParam(storeId)) {
       return res.status(400).json({ error: 'Select a valid merchant before sending a newsletter.' });
     }
 
@@ -162,24 +216,26 @@ router.post('/newsletter/send-sms', requireAdmin, async (req, res, next) => {
     if (!['all', 'selected'].includes(recipientType)) {
       return res.status(400).json({ error: 'Recipient type must be all or selected.' });
     }
-    const rows = await resolveCustomers({ recipientType, customerIds, storeId });
+    const rows = await resolveNewsletterRecipients({
+      audience, recipientType, customerIds, merchantIds, storeId,
+    });
     if (!rows.length) {
       return res.json({
         success: true,
         sent: 0,
         failed: 0,
-        message: 'No customers found to send to.',
+        message: `No ${audience} found to send to.`,
       });
     }
 
-    const smsCustomers = rows.filter((customer) => customer.phone);
+    const smsRecipients = rows.filter((recipient) => recipient.phone);
 
     let smsSent = 0;
     let smsFailed = 0;
     let segmentsCharged = 0;
 
-    for (const customer of smsCustomers) {
-      const personalizedMessage = personalizeNewsletterContent(message.trim(), customer);
+    for (const recipient of smsRecipients) {
+      const personalizedMessage = personalizeNewsletterContent(message.trim(), recipient);
       const segmentsPerMessage = estimateSegments(personalizedMessage);
       const quota = await consumeSegments('platform', segmentsPerMessage);
       if (!quota.ok) {
@@ -188,7 +244,7 @@ router.post('/newsletter/send-sms', requireAdmin, async (req, res, next) => {
       }
       segmentsCharged += segmentsPerMessage;
 
-      const result = await sendSms([customer.phone], personalizedMessage);
+      const result = await sendSms([recipient.phone], personalizedMessage);
       if (result.ok) smsSent++;
       else smsFailed++;
     }
@@ -198,9 +254,10 @@ router.post('/newsletter/send-sms', requireAdmin, async (req, res, next) => {
       targetType: 'newsletter',
       targetId: null,
       detail: {
+        audience,
         recipientType,
-        customerCount: rows.length,
-        phoneCount: smsCustomers.length,
+        recipientCount: rows.length,
+        phoneCount: smsRecipients.length,
         totalSegments: segmentsCharged,
         smsSent,
         smsFailed,

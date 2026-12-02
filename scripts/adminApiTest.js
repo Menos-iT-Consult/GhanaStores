@@ -167,7 +167,17 @@ log('newsletter send routes are mounted at the client paths and scope customers 
   /router\.post\('\/newsletter\/send-email'/.test(newsletterRoutes)
   && /router\.post\('\/newsletter\/send-sms'/.test(newsletterRoutes)
   && /c\.store_id = \$1/.test(newsletterRoutes)
-  && /if \(!uuidParam\(storeId\)\)/.test(newsletterRoutes));
+  && /audience === 'customers' && !uuidParam\(storeId\)/.test(newsletterRoutes));
+log('newsletter supports selected or all platform merchants over email and SMS',
+  /name='newsletterAudience'/.test(newsletterPage)
+  && /setEmailRecipientType\(nextAudience === 'merchants' \? 'selected' : 'all'\)/.test(newsletterPage)
+  && /setSmsRecipientType\(nextAudience === 'merchants' \? 'selected' : 'all'\)/.test(newsletterPage)
+  && /audience,\s*recipientType: emailRecipientType/.test(newsletterPage)
+  && /merchantIds: audience === 'merchants'/.test(newsletterPage)
+  && /async function resolveMerchants/.test(newsletterRoutes)
+  && /s\.id = ANY\(\$\$\{params\.length\}::uuid\[\]\)/.test(newsletterRoutes)
+  && /resolveNewsletterRecipients\(\{[\s\S]*audience, recipientType, customerIds, merchantIds, storeId/.test(newsletterRoutes)
+  && /audience,\s*recipientType,\s*recipientCount: rows\.length/.test(newsletterRoutes));
 log('affiliate admin page renders children in a layout container, not the cell component',
   /<div className="space-y-5">/.test(affiliatePage) && !/<Stacked>/.test(affiliatePage));
 log('platform settings page loads and saves through the guarded admin API',
