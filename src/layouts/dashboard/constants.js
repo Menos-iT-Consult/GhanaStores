@@ -8,13 +8,14 @@
  */
 import {
   IconDashboard, IconCart, IconBox, IconReceipt,
-  IconWallet, IconLogout, IconX, IconLogo,
+  IconWallet, IconUsers, IconLogout, IconX, IconLogo,
 } from '../../components/icons.jsx';
 import { Palette, Globe, FileText, Mail, MessageSquare, Settings, WalletCards } from 'lucide-react';
 
 /** Primary seller navigation, shown whenever the customizer is closed. */
 export const DASHBOARD_NAV = [
   { path: '/dashboard',        label: 'Analytics',     icon: IconDashboard },
+  { path: '/growth',           label: 'Customer Growth', icon: IconUsers },
   { path: '/pos',              label: 'POS Terminal',  icon: IconCart },
   { path: '/settings/payments',label: 'Payments',      icon: IconWallet },
   { path: '/payouts',          label: 'Payouts',        icon: WalletCards },

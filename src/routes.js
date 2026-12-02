@@ -47,6 +47,7 @@ export const PWA_ROUTES = [
   '/admin/contact',
   '/login',
   '/dashboard',
+  '/growth',
   '/pos',
   '/payouts',
   '/messages',

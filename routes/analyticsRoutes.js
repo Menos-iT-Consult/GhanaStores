@@ -160,6 +160,134 @@ export async function getTopProducts(storeId, limit = 8) {
     };
 }
 
+const CUSTOMER_ACTIVITY_CTE = `
+    WITH paid_order_activity AS (
+      SELECT customer_phone,
+             COUNT(*)::int AS paid_orders,
+             MIN(created_at) AS first_paid_at,
+             MAX(created_at) AS last_paid_at,
+             SUM(total)::numeric(14,2) AS lifetime_value
+        FROM orders
+       WHERE store_id = $1
+         AND status IN ${PAID_STATUSES}
+         AND NULLIF(BTRIM(customer_phone), '') IS NOT NULL
+       GROUP BY customer_phone
+    ),
+    customer_activity AS (
+      SELECT c.id, c.name, c.phone, c.email,
+             COALESCE(a.paid_orders, c.orders_count, 0)::int AS paid_orders,
+             COALESCE(a.lifetime_value, c.total_spent, 0)::numeric(14,2) AS lifetime_value,
+             a.first_paid_at, a.last_paid_at
+        FROM customers c
+        LEFT JOIN paid_order_activity a ON a.customer_phone = c.phone
+       WHERE c.store_id = $1
+    )
+`;
+
+const CUSTOMER_SEGMENTS = {
+    all: 'TRUE',
+    repeat: 'paid_orders >= 2',
+    winback: "last_paid_at < NOW() - INTERVAL '30 days'",
+    new: "paid_orders = 1 AND first_paid_at >= NOW() - INTERVAL '30 days'",
+};
+
+/** Store-scoped customer segments based on confirmed paid orders. */
+export async function getGrowthInsights(storeId, options = {}) {
+    const segment = Object.hasOwn(CUSTOMER_SEGMENTS, options.segment)
+      ? options.segment
+      : 'all';
+    const search = String(options.search || '').trim().slice(0, 120);
+    const page = Math.max(1, parseInt(options.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(options.pageSize, 10) || 20));
+    const filters = [CUSTOMER_SEGMENTS[segment]];
+    const params = [storeId];
+
+    if (search) {
+      params.push(`%${search}%`);
+      filters.push(`(name ILIKE $${params.length} OR phone ILIKE $${params.length} OR email ILIKE $${params.length})`);
+    }
+
+    const where = filters.join(' AND ');
+    const [summary, count, customers] = await Promise.all([
+      query(
+        `${CUSTOMER_ACTIVITY_CTE}
+         SELECT COUNT(*)::int AS total_customers,
+                COUNT(*) FILTER (WHERE paid_orders >= 2)::int AS repeat_customers,
+                COUNT(*) FILTER (
+                  WHERE last_paid_at < NOW() - INTERVAL '30 days'
+                )::int AS winback_customers,
+                COUNT(*) FILTER (
+                  WHERE paid_orders = 1
+                    AND first_paid_at >= NOW() - INTERVAL '30 days'
+                )::int AS new_customers,
+                COALESCE(
+                  ROUND(100.0 * COUNT(*) FILTER (WHERE paid_orders >= 2)
+                    / NULLIF(COUNT(*), 0), 1),
+                  0
+                ) AS repeat_rate
+           FROM customer_activity`,
+        [storeId],
+      ),
+      query(
+        `${CUSTOMER_ACTIVITY_CTE}
+         SELECT COUNT(*)::int AS total
+           FROM customer_activity
+          WHERE ${where}`,
+        params,
+      ),
+      query(
+        `${CUSTOMER_ACTIVITY_CTE}
+         SELECT id, name, phone, email, paid_orders, lifetime_value,
+                first_paid_at, last_paid_at
+           FROM customer_activity
+          WHERE ${where}
+          ORDER BY last_paid_at DESC NULLS LAST, LOWER(COALESCE(name, '')) ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, pageSize, (page - 1) * pageSize],
+      ),
+    ]);
+
+    const totals = summary.rows[0];
+    const total = count.rows[0].total;
+    return {
+      summary: {
+        totalCustomers: totals.total_customers,
+        repeatCustomers: totals.repeat_customers,
+        winbackCustomers: totals.winback_customers,
+        newCustomers: totals.new_customers,
+        repeatRate: Number(totals.repeat_rate),
+      },
+      customers: customers.rows.map((customer) => ({
+        id: customer.id,
+        name: customer.name || 'Customer',
+        phone: customer.phone,
+        email: customer.email,
+        paidOrders: customer.paid_orders,
+        lifetimeValue: Number(customer.lifetime_value),
+        firstPaidAt: customer.first_paid_at,
+        lastPaidAt: customer.last_paid_at,
+      })),
+      segment,
+      page,
+      pageSize,
+      total,
+      hasMore: page * pageSize < total,
+    };
+}
+
+router.get('/growth', requireSeller, async (req, res, next) => {
+    try {
+      res.json(await getGrowthInsights(req.auth.sub, {
+        segment: req.query.segment,
+        search: req.query.q,
+        page: req.query.page,
+        pageSize: req.query.limit,
+      }));
+    } catch (err) {
+      next(err);
+    }
+});
+
 /* Thin PWA route over the shared payload. */
 router.get('/top-products', requireSeller, async (req, res, next) => {
   try {

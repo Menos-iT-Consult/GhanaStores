@@ -26,6 +26,7 @@ import AffiliateDashboardPage from './pages/affiliate/AffiliateDashboardPage.jsx
 import PartnerLandingPage from './pages/PartnerLandingPage.jsx';
 import PartnerPortalPage from './pages/partner/PartnerPortalPage.jsx';
 import SellerAnalytics from './pages/SellerAnalytics.jsx';
+import SellerGrowth from './pages/SellerGrowth.jsx';
 import SellerPOS from './pages/SellerPOS.jsx';
 import SellerPaymentSettings from './pages/SellerPaymentSettings.jsx';
 import SellerPayouts from './pages/SellerPayouts.jsx';
@@ -303,6 +304,7 @@ export default function App() {
     }
     switch (effectiveRoute) {
       case '/dashboard': return <SellerAnalytics />;
+      case '/growth': return <SellerGrowth />;
       case '/login': return null; // redirected by the effect above
       case '/pos': return <SellerPOS />;
       case '/settings/payments': return <SellerPaymentSettings />;
