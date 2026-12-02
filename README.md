@@ -156,21 +156,25 @@ npm run db:partners
 ```
 
 `npm run db:partners` checks that the base and affiliate tables exist before
-applying migrations 004 through 006, then verifies all four partner tables.
+applying migrations 004 through 007, then verifies all four partner tables.
 Migration 006 enforces unique non-reversed affiliate commission transaction
 references, which is required for idempotent subscription commission settlement.
 It stops with an explicit error if duplicate active transaction references need
-review before the unique index can be created. If the
+review before the unique index can be created. Migration 007 also credits
+already-paid subscriptions to directly referred merchants using each partner's
+current merchant override rate, then records future paid subscriptions
+automatically. If the
 partner application endpoint returns `relation "partners" does not exist`,
 apply these migrations to the API's configured production database and retry
 the request.
 
-Tier 1 accrues on each paid order's `orders.total` (gross order GMV) for a
+Tier 1 accrues on each paid subscription and paid order's gross amount for a
 merchant directly attributed to an approved partner. Tier 2 accrues on the
 earned commission amount in `affiliate_commissions` for affiliates recruited
-by that partner. Database triggers create idempotent ledger entries and reverse
-them when an order or affiliate commission is reversed; partial managed-payment
-refunds proportionally reduce the merchant GMV override. Partner payout requests
+by that partner. Database triggers create idempotent ledger entries for paid
+subscriptions, orders, and affiliate commissions; affiliate commission reversals
+reverse the matching partner entry, and partial managed-payment refunds
+proportionally reduce the merchant GMV override. Partner payout requests
 reserve available earnings and remain pending until an administrator records
 the completed MoMo transfer reference or rejects the request with a reason.
 The payout is a manual admin release; no MoMo transfer is sent automatically.

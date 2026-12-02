@@ -9,6 +9,7 @@ const migrationPaths = [
   path.join(scriptDir, '..', 'db', 'migrations', '004_partner_program.sql'),
   path.join(scriptDir, '..', 'db', 'migrations', '005_custom_partner_referral_codes.sql'),
   path.join(scriptDir, '..', 'db', 'migrations', '006_affiliate_commission_transaction_unique.sql'),
+  path.join(scriptDir, '..', 'db', 'migrations', '007_partner_subscription_commissions.sql'),
 ];
 const connectionString = String(process.env.DATABASE_URL || '').trim();
 
@@ -18,7 +19,9 @@ if (!connectionString) {
 }
 
 const pool = new pg.Pool({ connectionString });
-const prerequisites = ['stores', 'affiliates', 'orders', 'affiliate_commissions', 'system_settings'];
+const prerequisites = [
+  'stores', 'affiliates', 'orders', 'affiliate_commissions', 'subscription_payments', 'system_settings',
+];
 
 try {
   const client = await pool.connect();

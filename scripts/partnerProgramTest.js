@@ -4,6 +4,7 @@ const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 const migration = read('../db/migrations/004_partner_program.sql');
 const customCodeMigration = read('../db/migrations/005_custom_partner_referral_codes.sql');
 const commissionIndexMigration = read('../db/migrations/006_affiliate_commission_transaction_unique.sql');
+const subscriptionCommissionMigration = read('../db/migrations/007_partner_subscription_commissions.sql');
 const api = read('../routes/partnerApiRoutes.js');
 const adminApi = read('../routes/admin/partners.js');
 const auth = read('../middleware/authMiddleware.js');
@@ -39,6 +40,16 @@ const checks = [
     /orders_partner_override_trigger/.test(migration)
       && /affiliate_commissions_partner_override_trigger/.test(migration)
       && /ON CONFLICT \(partner_id, source_type, source_id\)/.test(migration)],
+  ['paid subscriptions for directly referred merchants create idempotent partner override ledger entries',
+    /merchant_subscription/.test(subscriptionCommissionMigration)
+      && /subscription_payments_partner_override_trigger/.test(subscriptionCommissionMigration)
+      && /NEW\.status <> 'PAID'/.test(subscriptionCommissionMigration)
+      && /s\.referred_by_partner_id/.test(subscriptionCommissionMigration)
+      && /p\.merchant_override_rate_percent/.test(subscriptionCommissionMigration)
+      && /ON CONFLICT \(partner_id, source_type, source_id\) DO UPDATE/.test(subscriptionCommissionMigration)
+      && /WHERE sp\.status = 'PAID'[\s\S]{0,80}ON CONFLICT \(partner_id, source_type, source_id\) DO NOTHING/.test(subscriptionCommissionMigration)
+      && /007_partner_subscription_commissions\.sql/.test(read('../scripts/applyAffiliateMigration.js'))
+      && /007_partner_subscription_commissions\.sql/.test(partnerRunner)],
   ['active merchant count covers direct partner stores and stores referred by recruited affiliates',
     /WITH network_stores AS \([\s\S]{0,700}s\.referred_by_partner_id = \$1[\s\S]{0,700}COUNT\(DISTINCT s\.id\)::int[\s\S]{0,180}FROM network_stores ns JOIN stores s ON s\.id = ns\.store_id[\s\S]{0,100}s\.status = 'ACTIVE'/.test(api)
       && /COUNT\(DISTINCT s\.id\)::int[\s\S]{0,160}FROM network_stores ns JOIN stores s ON s\.id = ns\.store_id\) AS referred_merchants/.test(api)
@@ -148,6 +159,8 @@ const checks = [
       && /004_partner_program\.sql/.test(partnerRunner)
       && /005_custom_partner_referral_codes\.sql/.test(partnerRunner)
       && /006_affiliate_commission_transaction_unique\.sql/.test(partnerRunner)
+      && /007_partner_subscription_commissions\.sql/.test(partnerRunner)
+      && /subscription_payments/.test(partnerRunner)
       && /partners, partner_network, partner_ledgers, partner_payouts/.test(partnerRunner)],
   ['partner sign-in and payout routes have dedicated rate limits',
     /\/api\/partners\/login', authLimiter/.test(server)
