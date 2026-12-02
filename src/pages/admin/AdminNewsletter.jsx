@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { adminApi } from '../../api.js';
 import {
-  Button, Panel, PageHeader, Toolbar, DataTable, EmptyState, ErrorBanner,
+  Button, Panel, PageHeader, PanelHeader, DataTable, EmptyState, ErrorBanner,
   LoadingBlock,
   Input, Textarea, Label, Alert, Select,
 } from '../../components/admin/ui.jsx';
@@ -9,6 +9,8 @@ import { useAdminList } from '../../components/admin/useAdminList.js';
 import {
   EMAIL_NEWSLETTER_TEMPLATES, SMS_NEWSLETTER_TEMPLATES,
 } from './newsletterTemplates.js';
+
+const CONTROL_CLASS = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50';
 
 export default function AdminNewsletter() {
   const merchants = useAdminList('/api/admin/merchants', { params: { rowsKey: 'merchants' }, limit: 100 });
@@ -182,43 +184,55 @@ export default function AdminNewsletter() {
   }, [smsMessage, audience, smsRecipientType, smsSelectedIds, selectedStoreId]);
 
   return (
-    <>
+    <div className='space-y-6 pb-8'>
       <PageHeader
         title='Newsletter'
-        subtitle='Email and SMS campaigns'
+        subtitle='Compose and send email or SMS campaigns to customers and merchants.'
       />
 
-      <Panel className='mt-6'>
-        <PageHeader title='Choose Recipients' subtitle='Send campaigns to customers or platform merchants' />
-        <Panel className='mt-6 p-6'>
-          <div className='space-y-4'>
-            <fieldset className='flex flex-wrap gap-4' disabled={emailSending || smsSending}>
-              <Label className='flex items-center gap-2'>
+      <Panel className='overflow-hidden'>
+        <PanelHeader
+          title='Choose recipients'
+          subtitle='Choose who receives this campaign and how to reach them.'
+        />
+        <div className='space-y-5 p-5 sm:p-6'>
+          <fieldset className='grid gap-3 sm:grid-cols-2' disabled={emailSending || smsSending}>
+            <Label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+              audience === 'customers' ? 'border-blue-300 bg-blue-50 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}>
                 <input
                   type='radio'
                   name='newsletterAudience'
                   value='customers'
                   checked={audience === 'customers'}
                   onChange={() => selectAudience('customers')}
-                  className='peer cursor-pointer'
+                  className='mt-1 h-4 w-4 accent-blue-600'
                 />
-                <span className='text-sm font-medium'>Customers of a merchant</span>
-              </Label>
-              <Label className='flex items-center gap-2'>
+                <span>
+                  <span className='block text-sm font-bold text-slate-800'>Customers of a merchant</span>
+                  <span className='mt-1 block text-xs leading-5 text-slate-500'>Target customers belonging to one selected store.</span>
+                </span>
+            </Label>
+            <Label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+              audience === 'merchants' ? 'border-blue-300 bg-blue-50 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}>
                 <input
                   type='radio'
                   name='newsletterAudience'
                   value='merchants'
                   checked={audience === 'merchants'}
                   onChange={() => selectAudience('merchants')}
-                  className='peer cursor-pointer'
+                  className='mt-1 h-4 w-4 accent-blue-600'
                 />
-                <span className='text-sm font-medium'>Platform merchants</span>
-              </Label>
-            </fieldset>
-            {audience === 'customers' ? (
-              <div>
-                <Label>Merchant</Label>
+                <span>
+                  <span className='block text-sm font-bold text-slate-800'>Platform merchants</span>
+                  <span className='mt-1 block text-xs leading-5 text-slate-500'>Send directly to merchant account contacts.</span>
+                </span>
+            </Label>
+          </fieldset>
+          {audience === 'customers' ? (
+            <div className='max-w-xl'>
+                <Label className='mb-2 block text-sm font-semibold text-slate-700'>Merchant</Label>
                 <Select
                   value={selectedStoreId || ''}
                   onChange={selectStore}
@@ -229,226 +243,228 @@ export default function AdminNewsletter() {
                 {merchants.error && (
                   <ErrorBanner error={merchants.error} onRetry={merchants.reload} />
                 )}
-              </div>
-            ) : (
-              <Alert tone='info'>
-                Merchant campaigns use each platform merchant's registered email address or phone number.
-              </Alert>
-            )}
-            {audience === 'customers' && !selectedStoreId && (
-              <Alert tone='warning'>
-                Select a merchant to see their customers and send newsletters or SMS.
-              </Alert>
-            )}
-          </div>
-        </Panel>
+            </div>
+          ) : (
+            <Alert tone='info' className='rounded-xl border border-blue-100 border-l-4'>
+              Merchant campaigns use each platform merchant's registered email address or phone number.
+            </Alert>
+          )}
+          {audience === 'customers' && !selectedStoreId && (
+            <Alert tone='warning' className='rounded-xl border border-amber-100 border-l-4'>
+              Select a merchant to see their customers and send newsletters or SMS.
+            </Alert>
+          )}
+        </div>
       </Panel>
 
       {audience === 'merchants' || selectedStoreId ? (
         <>
-      <Panel className='drop-shadow-sm'>
-        <PageHeader
+      <div className='grid items-start gap-5 xl:grid-cols-2'>
+      <Panel className='overflow-hidden'>
+        <PanelHeader
           title='Email Newsletter'
           subtitle={`Send email campaigns to ${recipientLabel} with email addresses`}
         />
-        <Panel className='mt-6 p-6'>
-          <div className='space-y-4'>
+        <div className='space-y-5 p-5 sm:p-6'>
             <div>
-              <label className='block text-sm font-medium mb-2' htmlFor='emailTemplate'>Start with a template</label>
+              <label className='mb-2 block text-sm font-semibold text-slate-700' htmlFor='emailTemplate'>Start with a template</label>
               <select
                 id='emailTemplate'
                 value={emailTemplateId}
                 onChange={(e) => applyEmailTemplate(e.target.value)}
                 disabled={emailSending}
-                className='w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm'
+                className={`${CONTROL_CLASS} cursor-pointer`}
               >
                 <option value=''>Custom email</option>
                 {EMAIL_NEWSLETTER_TEMPLATES.map((template) => (
                   <option key={template.id} value={template.id}>{template.label}</option>
                 ))}
               </select>
-              <p className='mt-1 text-xs text-slate-500'>
+              <p className='mt-2 text-xs leading-5 text-slate-500'>
                 Templates are editable. <code>{'{{name}}'}</code> and <code>{'{{store}}'}</code> are filled in per recipient; replace bracketed instructions before sending.
               </p>
             </div>
             <div>
-              <label className='block text-sm font-medium mb-2'>Subject (required)</label>
+              <label className='mb-2 block text-sm font-semibold text-slate-700'>Subject <span className='font-normal text-slate-400'>(required)</span></label>
               <Input
                 value={emailSubject}
                 onChange={e => setEmailSubject(e.target.value)}
                 placeholder='Write a clear subject'
                 disabled={emailSending}
+                className={CONTROL_CLASS}
               />
             </div>
             <div>
-              <label className='block text-sm font-medium mb-2'>Message</label>
+              <label className='mb-2 block text-sm font-semibold text-slate-700'>Message</label>
               <Textarea
                 value={emailMessage}
                 onChange={e => setEmailMessage(e.target.value)}
                 placeholder='Write your message. You can use {{name}} and {{store}}.'
                 rows={6}
                 disabled={emailSending}
+                className={`${CONTROL_CLASS} min-h-40 resize-y leading-6`}
               />
             </div>
-            <div className='flex items-center gap-3'>
-              <fieldset disabled={emailSending} className='flex flex-wrap gap-4'>
-                <Label className='flex items-center gap-2'>
+            <fieldset disabled={emailSending} className='grid gap-2 sm:grid-cols-2'>
+                <Label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                  emailRecipientType === 'all' ? 'border-blue-300 bg-blue-50' : 'border-slate-200 hover:border-slate-300'
+                }`}>
                   <input
                     type='radio'
                     name='emailRecipientType'
                     value='all'
                     checked={emailRecipientType === 'all'}
                     onChange={(e) => setEmailRecipientType(e.target.value)}
-                    className='peer cursor-pointer'
+                    className='mt-1 h-4 w-4 accent-blue-600'
                   />
-                  <span className='text-sm font-medium'>Send to all {recipientLabel}</span>
+                  <span className='text-sm font-semibold text-slate-700'>All {recipientLabel}</span>
                 </Label>
-                <Label className='flex items-center gap-2'>
+                <Label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                  emailRecipientType === 'selected' ? 'border-blue-300 bg-blue-50' : 'border-slate-200 hover:border-slate-300'
+                }`}>
                   <input
                     type='radio'
                     name='emailRecipientType'
                     value='selected'
                     checked={emailRecipientType === 'selected'}
                     onChange={(e) => setEmailRecipientType(e.target.value)}
-                    className='peer cursor-pointer'
+                    className='mt-1 h-4 w-4 accent-blue-600'
                   />
-                  <span className='text-sm font-medium'>Send to selected {recipientLabel}</span>
+                  <span className='text-sm font-semibold text-slate-700'>Selected {recipientLabel}</span>
                 </Label>
-              </fieldset>
-            </div>
+            </fieldset>
             {!emailHasRecipients && (
-              <Alert tone='warning' className='mt-2'>
+              <Alert tone='warning' className='rounded-xl border border-amber-100 border-l-4'>
                 No recipients selected. Select {recipientLabel} from the table below, or choose Send to all {recipientLabel}.
               </Alert>
             )}
             {emailSendError && (
-              <Alert tone='danger' className='mt-2'>{emailSendError}</Alert>
+              <Alert tone='danger' className='rounded-xl border border-red-100 border-l-4'>{emailSendError}</Alert>
             )}
             {emailSendResult && (
-              <Alert tone='success' className='mt-2'>
+              <Alert tone='success' className='rounded-xl border border-emerald-100 border-l-4'>
                 {emailSendResult.message}
               </Alert>
             )}
             <Button
               tone='primary'
-              size='lg'
-              block
+              className='w-full rounded-xl py-3 text-sm shadow-sm'
               disabled={emailSending || !emailSubject.trim() || !emailMessage.trim() || !emailHasRecipients}
               onClick={sendEmailNewsletter}
             >
               {emailSending ? 'Sending email...' : 'Send email newsletter'}
             </Button>
-          </div>
-        </Panel>
+        </div>
       </Panel>
 
       {/* SMS Newsletter section */}
-      <Panel className='drop-shadow-sm mt-8'>
-        <PageHeader
+      <Panel className='overflow-hidden'>
+        <PanelHeader
           title='SMS'
           subtitle={`Send bulk messages to ${recipientLabel} with phone numbers`}
         />
-        <Panel className='mt-6 p-6'>
-          <div className='space-y-4'>
+        <div className='space-y-5 p-5 sm:p-6'>
             <div>
-              <label className='block text-sm font-medium mb-2' htmlFor='smsTemplate'>Start with a template</label>
+              <label className='mb-2 block text-sm font-semibold text-slate-700' htmlFor='smsTemplate'>Start with a template</label>
               <select
                 id='smsTemplate'
                 value={smsTemplateId}
                 onChange={(e) => applySmsTemplate(e.target.value)}
                 disabled={smsSending}
-                className='w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm'
+                className={`${CONTROL_CLASS} cursor-pointer`}
               >
                 <option value=''>Custom SMS</option>
                 {SMS_NEWSLETTER_TEMPLATES.map((template) => (
                   <option key={template.id} value={template.id}>{template.label}</option>
                 ))}
               </select>
-              <p className='mt-1 text-xs text-slate-500'>
+              <p className='mt-2 text-xs leading-5 text-slate-500'>
                 Templates are editable. <code>{'{{name}}'}</code> and <code>{'{{store}}'}</code> are personalized; replace bracketed instructions before sending.
               </p>
             </div>
             <div>
-              <label className='block text-sm font-medium mb-2'>Message <span className='text-slate-400'>(no subject)</span></label>
+              <label className='mb-2 block text-sm font-semibold text-slate-700'>Message <span className='font-normal text-slate-400'>(no subject)</span></label>
               <Textarea
                 value={smsMessage}
                 onChange={e => setSmsMessage(e.target.value)}
                 placeholder='Write your message. You can use {{name}} and {{store}}.'
                 rows={6}
                 disabled={smsSending}
+                className={`${CONTROL_CLASS} min-h-40 resize-y leading-6`}
               />
             </div>
-            <div className='flex items-center justify-between text-sm text-slate-500'>
+            <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-3 text-xs font-medium text-slate-600'>
               <span>{smsCharCount} characters</span>
-              <span>Estimated segments: {smsSegments} (140 characters per segment; personalization may change this)</span>
+              <span>Estimated segments: {smsSegments} <span className='font-normal text-slate-400'>(140 characters each; personalization may change this)</span></span>
             </div>
-            <div className='flex items-center gap-3'>
-              <fieldset disabled={smsSending} className='flex flex-wrap gap-4'>
-                <Label className='flex items-center gap-2'>
+            <fieldset disabled={smsSending} className='grid gap-2 sm:grid-cols-2'>
+                <Label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                  smsRecipientType === 'all' ? 'border-blue-300 bg-blue-50' : 'border-slate-200 hover:border-slate-300'
+                }`}>
                   <input
                     type='radio'
                     name='smsRecipientType'
                     value='all'
                     checked={smsRecipientType === 'all'}
                     onChange={(e) => setSmsRecipientType(e.target.value)}
-                    className='peer cursor-pointer'
+                    className='mt-1 h-4 w-4 accent-blue-600'
                   />
-                  <span className='text-sm font-medium'>Send to all {recipientLabel}</span>
+                  <span className='text-sm font-semibold text-slate-700'>All {recipientLabel}</span>
                 </Label>
-                <Label className='flex items-center gap-2'>
+                <Label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                  smsRecipientType === 'selected' ? 'border-blue-300 bg-blue-50' : 'border-slate-200 hover:border-slate-300'
+                }`}>
                   <input
                     type='radio'
                     name='smsRecipientType'
                     value='selected'
                     checked={smsRecipientType === 'selected'}
                     onChange={(e) => setSmsRecipientType(e.target.value)}
-                    className='peer cursor-pointer'
+                    className='mt-1 h-4 w-4 accent-blue-600'
                   />
-                  <span className='text-sm font-medium'>Send to selected {recipientLabel}</span>
-                  <span className='text-xs text-slate-500 ml-2'>({smsSelectedIds.size})</span>
+                  <span className='text-sm font-semibold text-slate-700'>Selected {recipientLabel} ({smsSelectedIds.size})</span>
                 </Label>
-              </fieldset>
-            </div>
+            </fieldset>
             {!smsHasRecipients && (
-              <Alert tone='warning' className='mt-2'>
+              <Alert tone='warning' className='rounded-xl border border-amber-100 border-l-4'>
                 No recipients selected. Select {recipientLabel} from the table below, or choose Send to all {recipientLabel}.
               </Alert>
             )}
             {smsSendError && (
-              <Alert tone='danger' className='mt-2'>{smsSendError}</Alert>
+              <Alert tone='danger' className='rounded-xl border border-red-100 border-l-4'>{smsSendError}</Alert>
             )}
             {smsSendResult && (
-              <Alert tone='success' className='mt-2'>
+              <Alert tone='success' className='rounded-xl border border-emerald-100 border-l-4'>
                 {smsSendResult.message}
               </Alert>
             )}
             <Button
               tone='primary'
-              size='lg'
-              block
+              className='w-full rounded-xl py-3 text-sm shadow-sm'
               disabled={smsSending || !smsMessage.trim() || !smsHasRecipients}
               onClick={sendSmsNewsletter}
             >
               {smsSending ? 'Sending SMS...' : 'Send bulk SMS'}
             </Button>
-          </div>
-        </Panel>
+        </div>
       </Panel>
+      </div>
 
       {/* Recipient selector table */}
-      <Panel className='mt-8'>
-        <PageHeader
+      <Panel className='overflow-hidden'>
+        <PanelHeader
           title={`Send to ${recipientLabel}`}
           subtitle={`Check the boxes to select ${recipientLabel} for a specific campaign`}
         />
-        <Panel className='mt-6 p-6'>
+        <div className='p-5 sm:p-6'>
           {audience === 'merchants' && (
-            <div className='mb-4 max-w-md'>
-              <Label>Search merchants</Label>
+            <div className='mb-5 max-w-md'>
+              <Label className='mb-2 block text-sm font-semibold text-slate-700'>Search merchants</Label>
               <Input
                 value={merchants.term}
                 onChange={(event) => merchants.setTerm(event.target.value)}
                 placeholder='Search by merchant name, email or phone'
+                className={CONTROL_CLASS}
               />
             </div>
           )}
@@ -489,7 +505,7 @@ export default function AdminNewsletter() {
                           type='checkbox'
                           checked={isEmailSelected(row.id)}
                           onChange={() => toggleEmailSelection(row.id)}
-                          className='cursor-pointer'
+                          className='h-4 w-4 cursor-pointer accent-blue-600'
                           disabled={emailSending || !row.email}
                         />
                         <span className='text-xs text-slate-500'>{row.email ? 'Select' : 'No email'}</span>
@@ -505,7 +521,7 @@ export default function AdminNewsletter() {
                           type='checkbox'
                           checked={isSmsSelected(row.id)}
                           onChange={() => toggleSmsSelection(row.id)}
-                          className='cursor-pointer'
+                          className='h-4 w-4 cursor-pointer accent-blue-600'
                           disabled={smsSending || !row.phone}
                         />
                         <span className='text-xs text-slate-500'>{row.phone ? 'Select' : 'No phone'}</span>
@@ -525,7 +541,7 @@ export default function AdminNewsletter() {
                 ]}
               />
               {audience === 'merchants' && merchants.pages > 1 && (
-                <div className='flex items-center justify-end gap-3 border-t mt-3 px-3 py-2'>
+                <div className='flex items-center justify-end gap-3 border-t border-slate-100 px-3 py-3'>
                   <Button
                     tone='ghost'
                     disabled={merchants.page <= 1}
@@ -545,20 +561,20 @@ export default function AdminNewsletter() {
                   </Button>
                 </div>
               )}
-              <div className='flex items-center justify-between px-3 py-2 border-t mt-3'>
-                <span className='text-sm text-slate-600'>
+              <div className='mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-3'>
+                <span className='text-xs font-medium text-slate-600'>
                   {emailSelectedIds.size} {recipientLabel} selected for email
                 </span>
-                <span className='text-sm text-slate-600'>
+                <span className='text-xs font-medium text-slate-600'>
                   {smsSelectedIds.size} {recipientLabel} selected for SMS
                 </span>
               </div>
             </>
           )}
-        </Panel>
+        </div>
       </Panel>
         </>
       ) : null}
-    </>
+    </div>
   );
 }
