@@ -41,6 +41,7 @@ export function issueStoreToken(store) {
     email: store.email,
     slug: store.subdomain_slug,
     name: store.name,
+    sessionVersion: Number(store.auth_version || 0),
   });
 }
 
@@ -84,7 +85,12 @@ export function issueAdminToken(admin) {
  */
 export function issueTwoFactorChallenge(store) {
   return jwt.sign(
-    { sub: store.id, purpose: '2fa', role: 'SELLER' },
+    {
+      sub: store.id,
+      purpose: '2fa',
+      role: 'SELLER',
+      sessionVersion: Number(store.auth_version || 0),
+    },
     JWT_SECRET,
     { expiresIn: '5m' },
   );
@@ -122,6 +128,7 @@ export function issueMobileAccessToken(store) {
       storeId: store.id,
       role: 'SELLER',
       typ: 'mobile-access',
+      sessionVersion: Number(store.auth_version || 0),
     },
     JWT_SECRET,
     { expiresIn: MOBILE_ACCESS_TTL },
@@ -234,12 +241,17 @@ export async function loadSellerStore(req, res, next) {
       `SELECT id, name, email, phone, owner_name, subdomain_slug, custom_domain,
               status, plan, trial_ends_at, grace_ends_at, whatsapp_number, momo_number,
               currency, phone_verified,
-              loyalty_points_per_ghs, loyalty_point_value, created_at
+              loyalty_points_per_ghs, loyalty_point_value, created_at, auth_version
          FROM stores WHERE id = $1 LIMIT 1`,
       [req.auth.sub],
     );
-    if (!rows[0]) return res.status(401).json({ error: 'Store account not found.' });
-    req.store = rows[0];
+    const store = rows[0];
+    if (!store) return res.status(401).json({ error: 'Store account not found.' });
+    if (Number(req.auth.sessionVersion ?? 0) !== Number(store.auth_version ?? 0)) {
+      return res.status(401).json({ error: 'Your password changed. Please sign in again.' });
+    }
+    delete store.auth_version;
+    req.store = store;
     next();
   } catch (err) {
     next(err);
@@ -284,13 +296,18 @@ export async function authenticateMobileToken(req, res, next) {
 
   try {
     const { rows } = await query(
-      `SELECT id, name, email, phone, subdomain_slug, status, plan, currency, phone_verified
+      `SELECT id, name, email, phone, subdomain_slug, status, plan, currency, phone_verified,
+              auth_version
          FROM stores WHERE id = $1 LIMIT 1`,
       [payload.sub],
     );
     const store = rows[0];
     if (!store) return res.status(401).json({ error: 'Store account not found.' });
+    if (Number(payload.sessionVersion ?? 0) !== Number(store.auth_version ?? 0)) {
+      return res.status(401).json({ error: 'Your password changed. Please sign in again.' });
+    }
 
+    delete store.auth_version;
     req.auth = payload;
     req.store = store;
     req.storeId = store.id;

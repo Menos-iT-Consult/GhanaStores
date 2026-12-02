@@ -13,9 +13,10 @@
  */
 import 'dotenv/config';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 const BASE = process.env.PROBE_BASE || 'http://localhost:4000';
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const client = new pg.Client({ connectionString: normalizeDatabaseUrl(process.env.DATABASE_URL) });
 await client.connect();
 
 const order = (await client.query(

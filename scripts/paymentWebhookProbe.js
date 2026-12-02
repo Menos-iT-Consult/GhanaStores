@@ -8,13 +8,14 @@
 import 'dotenv/config';
 import pg from 'pg';
 import crypto from 'node:crypto';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 process.env.PAYMENT_KEYS_ENCRYPTION_SECRET
   ||= '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const { getSettings, paystackClient } = await import('../services/storePayments.js');
 
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const client = new pg.Client({ connectionString: normalizeDatabaseUrl(process.env.DATABASE_URL) });
 await client.connect();
 
 const slug = process.argv[2] || 'byok-rt-store';

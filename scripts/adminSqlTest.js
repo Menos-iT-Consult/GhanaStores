@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -131,7 +132,7 @@ function decorate(message) {
   return out;
 }
 
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client({ connectionString: normalizeDatabaseUrl(url) });
 let schema;
 let total = 0;
 

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { generateSecret, verifyTotp, otpauthUri } from '../services/totpService.js';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -103,6 +104,8 @@ test('otpauth URI carries the account, issuer and SHA1/6/30 params', () => {
 
 const routes = read('routes/siteSettingsRoutes.js');
 const billing = read('routes/billingRoutes.js');
+const mobileAuth = read('routes/mobileAuthRoutes.js');
+const authMiddleware = read('middleware/authMiddleware.js');
 const server = read('server.js');
 const schema = read('db/schema.sql');
 const app = read('src/App.jsx');
@@ -132,6 +135,65 @@ test('seller actions are behind requireSeller; forgot/reset are public', () => {
 test('change-password and delete require the current password (bcrypt.compare)', () => {
   assert.match(routes, /bcrypt\.compare/, 'password verified before change/delete');
   assert.match(routes, /confirmSlug/, 'delete confirms the store slug');
+});
+
+test('password changes invalidate web, mobile, and pending 2FA sessions', () => {
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS auth_version INTEGER NOT NULL DEFAULT 0/);
+  assert.strictEqual((routes.match(/auth_version = auth_version \+ 1/g) || []).length, 2);
+  assert.strictEqual((routes.match(/UPDATE mobile_refresh_tokens/g) || []).length, 2);
+  assert.match(authMiddleware, /sessionVersion: Number\(store\.auth_version \|\| 0\)/);
+  assert.match(authMiddleware, /req\.auth\.sessionVersion \?\? 0\).*store\.auth_version/);
+  assert.match(authMiddleware, /payload\.sessionVersion \?\? 0\).*store\.auth_version/);
+  assert.match(billing, /payload\.sessionVersion \?\? 0\).*store\.auth_version/);
+  assert.match(mobileAuth, /payload\.sessionVersion \?\? 0\).*store\.auth_version/);
+});
+
+test('PostgreSQL connections validate TLS certificates', () => {
+  for (const file of [
+    'config/database.js',
+    'db/migrate.js',
+    'scripts/dbInit.js',
+    'scripts/dbReset.js',
+    'scripts/checkSettings.js',
+    'scripts/smsSettingsDbRepair.js',
+    'scripts/applyAffiliateMigration.js',
+    'scripts/applyPartnerMigration.js',
+    'scripts/migrateThemeAssignments.js',
+  ]) {
+    const source = read(file);
+    assert.doesNotMatch(source, /rejectUnauthorized\s*:\s*false/, `${file} must not disable validation`);
+    assert.match(source, /rejectUnauthorized\s*:\s*true/, `${file} must validate certificates`);
+  }
+  for (const file of [
+    'config/database.js',
+    'db/migrate.js',
+    'scripts/dbInit.js',
+    'scripts/dbReset.js',
+    'scripts/checkSettings.js',
+    'scripts/smsSettingsDbRepair.js',
+    'scripts/applyAffiliateMigration.js',
+    'scripts/applyPartnerMigration.js',
+    'scripts/migrateThemeAssignments.js',
+    'scripts/adminSqlTest.js',
+    'scripts/paymentDbTest.js',
+    'scripts/paymentHubtelProbe.js',
+    'scripts/paymentWebhookProbe.js',
+    'scripts/verifyAffiliate.js',
+  ]) {
+    assert.match(read(file), /normalizeDatabaseUrl/, `${file} must normalize TLS mode`);
+  }
+  assert.strictEqual(
+    normalizeDatabaseUrl('postgres://db.example/test?sslmode=no-verify&application_name=app'),
+    'postgres://db.example/test?sslmode=verify-full&application_name=app',
+  );
+  assert.strictEqual(
+    normalizeDatabaseUrl('postgres://db.example/test?application_name=app'),
+    'postgres://db.example/test?application_name=app&sslmode=verify-full',
+  );
+  assert.strictEqual(
+    normalizeDatabaseUrl('postgres://db.example/test?sslmode=verify-full&sslmode=no-verify'),
+    'postgres://db.example/test?sslmode=verify-full&sslmode=verify-full',
+  );
 });
 
 test('delete is a hard DELETE FROM stores', () => {

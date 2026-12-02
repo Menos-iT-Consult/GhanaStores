@@ -411,10 +411,19 @@ router.patch('/password', requireSeller, async (req, res, next) => {
       });
     }
 
-    await query('UPDATE stores SET password_hash = $2 WHERE id = $1', [
-      req.auth.sub,
-      await hashPassword(newPassword),
-    ]);
+    await query(
+      `WITH changed AS (
+         UPDATE stores
+            SET password_hash = $2, auth_version = auth_version + 1
+          WHERE id = $1
+          RETURNING id
+       )
+       UPDATE mobile_refresh_tokens AS refresh
+          SET revoked_at = NOW()
+         FROM changed
+        WHERE refresh.store_id = changed.id AND refresh.revoked_at IS NULL`,
+      [req.auth.sub, await hashPassword(newPassword)],
+    );
 
     // Housekeeping: a password change should retire any outstanding reset links.
     await query('UPDATE store_password_resets SET used_at = NOW() WHERE store_id = $1 AND used_at IS NULL', [
@@ -506,10 +515,19 @@ router.post('/password/reset', async (req, res, next) => {
       return res.status(400).json({ error: 'This reset link is invalid or has expired. Request a new one.' });
     }
 
-    await client.query('UPDATE stores SET password_hash = $2 WHERE id = $1', [
+    await client.query(
+      'UPDATE stores SET password_hash = $2, auth_version = auth_version + 1 WHERE id = $1',
+      [
       reset.store_id,
       await hashPassword(newPassword),
-    ]);
+      ],
+    );
+    await client.query(
+      `UPDATE mobile_refresh_tokens
+          SET revoked_at = NOW()
+        WHERE store_id = $1 AND revoked_at IS NULL`,
+      [reset.store_id],
+    );
     // Consume this token, and retire any other outstanding ones for the store.
     await client.query(
       `UPDATE store_password_resets

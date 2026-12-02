@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -58,8 +59,8 @@ const ddl = [
 ].join('\n');
 
 const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  connectionString: normalizeDatabaseUrl(process.env.DATABASE_URL),
+  ssl: { rejectUnauthorized: true },
 });
 
 /* -------------------- Live GET /sms-pricing query check -------------------- */

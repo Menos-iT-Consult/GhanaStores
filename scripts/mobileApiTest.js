@@ -320,7 +320,7 @@ test('v1.1 wraps the shared engines instead of duplicating logic', () => {
   assert.ok(inventory.includes('export async function createProductForStore'));
   assert.ok(inventory.includes("Product category is required."));
   assert.ok(inventory.includes('const category = String(b.category || \'\').trim()'));
-  assert.ok(inventory.includes('parseRequiredStockQuantity(variant?.stockQuantity'));
+  assert.ok(/parseRequiredStockQuantity\(\s*variant\?\.stockQuantity/.test(inventory));
   assert.ok(inventory.includes('const stockQuantity = parseRequiredStockQuantity(v.stockQuantity)'));
   const inventoryUi = read('src/pages/SellerInventory.jsx');
   assert.ok(/required type="number" min="0" step="1" value=\{v\.stockQuantity\}/.test(inventoryUi));

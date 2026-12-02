@@ -65,7 +65,7 @@ async function issueMobileSession(res, store) {
 
 const SELECT_AUTH =
   `SELECT id, name, owner_name, email, phone, subdomain_slug, status, plan, currency,
-          password_hash, totp_enabled, totp_secret
+          password_hash, totp_enabled, totp_secret, auth_version
      FROM stores`;
 
 /* --------------------------------- Login ---------------------------------- */
@@ -119,6 +119,9 @@ router.post('/login/2fa', async (req, res, next) => {
     if (!store || !store.totp_enabled || !store.totp_secret) {
       return res.status(401).json({ error: 'Two-factor is no longer active on this account.' });
     }
+    if (Number(payload.sessionVersion ?? 0) !== Number(store.auth_version ?? 0)) {
+      return res.status(401).json({ error: 'Your password changed. Please sign in again.' });
+    }
 
     const secret = decryptSecret(store.totp_secret);
     if (!secret || !verifyTotp(secret, String(code))) {
@@ -154,7 +157,7 @@ router.post('/refresh', async (req, res, next) => {
     }
 
     const { rows: stores } = await query(
-      'SELECT id, name, email, subdomain_slug, status, plan, currency FROM stores WHERE id = $1 LIMIT 1',
+      'SELECT id, name, email, subdomain_slug, status, plan, currency, auth_version FROM stores WHERE id = $1 LIMIT 1',
       [row.store_id],
     );
     const store = stores[0];

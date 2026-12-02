@@ -254,6 +254,7 @@ router.post('/register', async (req, res, next) => {
       });
     }
     const token = issueStoreToken(store);
+    delete store.auth_version;
 
     // Phone-ownership OTP verification via mNotify / Hubtel.
     const otp = String(Math.floor(100000 + Math.random() * 900000));
@@ -326,7 +327,7 @@ router.post('/login', async (req, res, next) => {
     const { rows } = await query(
       `SELECT id, name, owner_name, email, phone, password_hash, subdomain_slug, status, plan,
               trial_ends_at, grace_ends_at, currency, custom_domain, created_at,
-              totp_enabled, totp_secret
+              totp_enabled, totp_secret, auth_version
          FROM stores WHERE LOWER(email) = $1 LIMIT 1`,
       [String(email).trim().toLowerCase()],
     );
@@ -351,7 +352,9 @@ router.post('/login', async (req, res, next) => {
       });
     }
 
-    res.json({ token: issueStoreToken(store), store });
+    const token = issueStoreToken(store);
+    delete store.auth_version;
+    res.json({ token, store });
   } catch (err) {
     next(err);
   }
@@ -376,13 +379,16 @@ router.post('/login/2fa', async (req, res, next) => {
     const { rows } = await query(
       `SELECT id, name, owner_name, email, phone, subdomain_slug, status, plan,
               trial_ends_at, grace_ends_at, currency, custom_domain, created_at,
-              totp_enabled, totp_secret
+              totp_enabled, totp_secret, auth_version
          FROM stores WHERE id = $1 LIMIT 1`,
       [payload.sub],
     );
     const store = rows[0];
     if (!store || !store.totp_enabled || !store.totp_secret) {
       return res.status(401).json({ error: 'Two-factor is no longer active on this account. Please sign in again.' });
+    }
+    if (Number(payload.sessionVersion ?? 0) !== Number(store.auth_version ?? 0)) {
+      return res.status(401).json({ error: 'Your password changed. Please sign in again.' });
     }
 
     const secret = decryptSecret(store.totp_secret);
@@ -391,7 +397,9 @@ router.post('/login/2fa', async (req, res, next) => {
     }
 
     delete store.totp_secret;
-    res.json({ token: issueStoreToken(store), store });
+    const token = issueStoreToken(store);
+    delete store.auth_version;
+    res.json({ token, store });
   } catch (err) {
     next(err);
   }

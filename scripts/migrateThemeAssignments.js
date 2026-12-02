@@ -10,6 +10,7 @@ import pg from 'pg';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { buildThemeIdMigrationMap } from './themeCatalog.js';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 export function planThemeAssignmentMigration(rows, idMap = buildThemeIdMigrationMap()) {
   const updates = [];
@@ -54,12 +55,12 @@ export async function runThemeAssignmentMigration(args = process.argv.slice(2)) 
   if (apply && !args.includes('--confirm-theme-assignment-migration')) {
     throw new Error('Applying assignments requires --confirm-theme-assignment-migration.');
   }
-  const connectionString = String(process.env.DATABASE_URL || '').trim();
+  const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
   if (!connectionString) {
     throw new Error('DATABASE_URL is required; no database connection was attempted.');
   }
 
-  const client = new pg.Client({ connectionString });
+  const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: true } });
   const idMap = buildThemeIdMigrationMap();
   await client.connect();
   let transactionOpen = false;

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const migrationPaths = [
@@ -11,14 +12,14 @@ const migrationPaths = [
   path.join(scriptDir, '..', 'db', 'migrations', '006_affiliate_commission_transaction_unique.sql'),
   path.join(scriptDir, '..', 'db', 'migrations', '007_partner_subscription_commissions.sql'),
 ];
-const connectionString = String(process.env.DATABASE_URL || '').trim();
+const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
 
 if (!connectionString) {
   console.error('DATABASE_URL is required. No database connection was attempted.');
   process.exit(1);
 }
 
-const pool = new pg.Pool({ connectionString });
+const pool = new pg.Pool({ connectionString, ssl: { rejectUnauthorized: true } });
 const prerequisites = [
   'stores', 'affiliates', 'orders', 'affiliate_commissions', 'subscription_payments', 'system_settings',
 ];

@@ -5,9 +5,10 @@
  */
 import dotenv from 'dotenv';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 dotenv.config();
-const connectionString = process.env.DATABASE_URL || '';
+const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
 if (process.env.RESET_DATABASE !== 'yes') {
   console.error('Refusing destructive reset. Set RESET_DATABASE=yes to continue.');
   process.exit(1);
@@ -16,7 +17,7 @@ if (!connectionString) {
   console.error('DATABASE_URL is required for db:reset.');
   process.exit(1);
 }
-const pool = new pg.Pool({ connectionString, ssl: /neon\.tech|sslmode=require/i.test(connectionString) ? { rejectUnauthorized: false } : undefined });
+const pool = new pg.Pool({ connectionString, ssl: { rejectUnauthorized: true } });
 try {
   console.log('Dropping public schema...');
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');

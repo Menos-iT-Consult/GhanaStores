@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const __filename = fileURLToPath(import.meta.url);
@@ -59,7 +60,11 @@ for (const migrationPath of migrationPaths) {
 
 // Apply migration
 const { Pool } = pg;
-const pool = new Pool({ connectionString: dbUrl });
+const secureDbUrl = normalizeDatabaseUrl(dbUrl);
+const pool = new Pool({
+  connectionString: secureDbUrl,
+  ssl: { rejectUnauthorized: true },
+});
 
 console.log('Connecting to database...');
 try {

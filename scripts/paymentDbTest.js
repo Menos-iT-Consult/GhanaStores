@@ -12,8 +12,10 @@
  */
 import 'dotenv/config';
 import pg from 'pg';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
+const client = new pg.Client({ connectionString });
 await client.connect();
 
 let pass = 0;
@@ -62,7 +64,7 @@ await check('store_id is the primary key (1:1 with stores)', async () => {
    touches a table the app's schema bootstrap may want to index on the shared
    session, and "CREATE INDEX on stores is being used by active queries" is the
    resulting conflict. */
-const seeder = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const seeder = new pg.Client({ connectionString });
 await seeder.connect();
 // A fresh email every run, and no ON CONFLICT: the expression index on
 // LOWER(email) cannot be used as a conflict target while the INSERT that needs

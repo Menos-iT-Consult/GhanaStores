@@ -20,6 +20,7 @@
  */
 import dotenv from 'dotenv';
 import { pathToFileURL } from 'node:url';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 import {
   buildPresets as buildCuratedPresets,
   TOTAL_PRESETS as CURATED_THEME_COUNT,
@@ -263,12 +264,13 @@ export async function seedThemeCatalog(exec) {
  * Idempotent: safe to re-run on every deploy.
  */
 export async function migrate() {
-  const connectionString = process.env.DATABASE_URL || '';
-  if (!connectionString) {
+  const rawConnectionString = process.env.DATABASE_URL || '';
+  if (!rawConnectionString) {
     throw new Error(
       'DATABASE_URL is not set. Configure a Neon Postgres connection string before running db:migrate.',
     );
   }
+  const connectionString = normalizeDatabaseUrl(rawConnectionString);
 
   // Lazy-load @vercel/postgres so the matrix seeder stays importable offline.
   const { createPool } = await import('@vercel/postgres');
@@ -276,10 +278,9 @@ export async function migrate() {
   let pool;
   let ok = false;
   try {
-    const isNeon = /\.neon\.tech/i.test(connectionString);
     pool = createPool({
       connectionString,
-      ssl: isNeon ? { rejectUnauthorized: false } : undefined,
+      ssl: { rejectUnauthorized: true },
       // Connection pool sizing - small for a bounded seed script.
       max: 5,
       idleTimeoutMillis: 10000,

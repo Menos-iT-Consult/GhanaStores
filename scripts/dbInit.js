@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import dotenv from 'dotenv';
 import { recordSchemaState, schemaChecksum } from '../db/applySchema.js';
+import { normalizeDatabaseUrl } from '../config/databaseUrl.js';
 
 dotenv.config();
 
@@ -19,10 +20,9 @@ const schemaFiles = [
   path.join(__dirname, '..', 'db', 'schema.sql'),
 ];
 
-const connectionString = process.env.DATABASE_URL || '';
-const useSsl = /\.neon\.tech/i.test(connectionString) ||
-  /sslmode=require/i.test(connectionString) ||
-  String(process.env.PGSSL || '').toLowerCase() === 'true';
+const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
+const useSsl = Boolean(connectionString)
+  || String(process.env.PGSSL || '').toLowerCase() === 'true';
 
 async function main() {
   if (!connectionString && !process.env.PGHOST) {
@@ -36,7 +36,7 @@ async function main() {
     user: connectionString ? undefined : (process.env.PGUSER || 'postgres'),
     password: connectionString ? undefined : (process.env.PGPASSWORD || 'postgres'),
     database: connectionString ? undefined : (process.env.PGDATABASE || 'didwa'),
-    ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: useSsl ? { rejectUnauthorized: true } : undefined,
   });
 
   // Every statement must land: the schema checksum is only recorded when the
