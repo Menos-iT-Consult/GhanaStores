@@ -28,7 +28,7 @@ app/
     index.tsx                 store info, per-device push controls, sign out
     profile.tsx               storefront details, logo, verified account contacts
     store.tsx                 password, two-factor, subscription, account deletion
-    payments.tsx              Paystack/Hubtel keys + Cash on Delivery
+    payments.tsx              Paystack/Hubtel/Moolre keys + Cash on Delivery
 src/
   api/client.ts               axios + Bearer header + single-flight token refresh
   api/endpoints.ts            typed API calls

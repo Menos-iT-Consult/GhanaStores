@@ -147,6 +147,15 @@ export interface PaymentSettings {
     clientSecretMasked: string | null;
     merchantAccountId: string;
   };
+  moolre: {
+    configured: boolean;
+    apiUser: string;
+    publicKey: string;
+    accountNumber: string;
+    merchantEmail: string;
+    webhookSecretMasked: string | null;
+    environment: 'sandbox' | 'live';
+  };
   availableMethods: string[];
 }
 
@@ -169,6 +178,12 @@ export interface PaymentKeysPayload {
   hubtelClientId?: string;
   hubtelClientSecret?: string;
   hubtelMerchantAccountId?: string;
+  moolreApiUser?: string;
+  moolrePublicKey?: string;
+  moolreAccountNumber?: string;
+  moolreMerchantEmail?: string;
+  moolreWebhookSecret?: string;
+  moolreEnvironment?: 'sandbox' | 'live';
   enableCod: boolean;
   activeGateway: string;
   paymentMode?: 'MANAGED' | 'BYOK';

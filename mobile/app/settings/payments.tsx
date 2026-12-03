@@ -30,6 +30,12 @@ export default function PaymentsSettingsScreen() {
   const [hubtelClientId, setHubtelClientId] = useState('');
   const [hubtelSecret, setHubtelSecret] = useState('');
   const [hubtelMerchant, setHubtelMerchant] = useState('');
+  const [moolreApiUser, setMoolreApiUser] = useState('');
+  const [moolrePublicKey, setMoolrePublicKey] = useState('');
+  const [moolreAccountNumber, setMoolreAccountNumber] = useState('');
+  const [moolreMerchantEmail, setMoolreMerchantEmail] = useState('');
+  const [moolreWebhookSecret, setMoolreWebhookSecret] = useState('');
+  const [moolreEnvironment, setMoolreEnvironment] = useState<'sandbox' | 'live'>('sandbox');
   const [enableCod, setEnableCod] = useState(true);
   const [activeGateway, setActiveGateway] = useState('COD');
   const [payoutMomoNumber, setPayoutMomoNumber] = useState('');
@@ -53,6 +59,11 @@ export default function PaymentsSettingsScreen() {
     setPaystackPublic(settings.paystack.publicKey || '');
     setHubtelClientId(settings.hubtel.clientId || '');
     setHubtelMerchant(settings.hubtel.merchantAccountId || '');
+    setMoolreApiUser(settings.moolre.apiUser || '');
+    setMoolrePublicKey(settings.moolre.publicKey || '');
+    setMoolreAccountNumber(settings.moolre.accountNumber || '');
+    setMoolreMerchantEmail(settings.moolre.merchantEmail || '');
+    setMoolreEnvironment(settings.moolre.environment || 'sandbox');
     setEnableCod(settings.enableCod);
     setActiveGateway(settings.activeGateway || 'COD');
     setPaymentMode(data.paymentMode || 'MANAGED');
@@ -69,6 +80,12 @@ export default function PaymentsSettingsScreen() {
         hubtelClientId: hubtelClientId || undefined,
         hubtelClientSecret: hubtelSecret || undefined,
         hubtelMerchantAccountId: hubtelMerchant || undefined,
+        moolreApiUser: moolreApiUser || undefined,
+        moolrePublicKey: moolrePublicKey || undefined,
+        moolreAccountNumber: moolreAccountNumber || undefined,
+        moolreMerchantEmail: moolreMerchantEmail || undefined,
+        moolreWebhookSecret: moolreWebhookSecret || undefined,
+        moolreEnvironment,
         enableCod,
         activeGateway,
         paymentMode,
@@ -79,6 +96,7 @@ export default function PaymentsSettingsScreen() {
       setSnack('Payment settings saved.');
       setPaystackSecret('');
       setHubtelSecret('');
+      setMoolreWebhookSecret('');
       setPayoutMomoNumber(saved.payoutMomoNumber || '');
       setPayoutMomoNetwork(saved.payoutMomoNetwork || 'MTN');
       setPayoutMomoAccountName(saved.payoutMomoAccountName || '');
@@ -331,6 +349,45 @@ export default function PaymentsSettingsScreen() {
             <TextInput label="Merchant account ID" value={hubtelMerchant} onChangeText={setHubtelMerchant} autoCapitalize="none" mode="outlined" style={styles.input} />
           </View>
         </Card>
+
+        <Card mode="elevated">
+          <View style={styles.cardBody}>
+            <Text variant="titleSmall" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>Moolre</Text>
+            <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
+              Hosted checkout uses your Moolre wallet. Set the callback URL to /api/webhooks/moolre.
+            </Text>
+            <Text variant="labelLarge" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>Environment</Text>
+            <View style={styles.gatewayRow}>
+              {(['sandbox', 'live'] as const).map((environment) => (
+                <Button
+                  key={environment}
+                  mode={moolreEnvironment === environment ? 'contained' : 'outlined'}
+                  onPress={() => setMoolreEnvironment(environment)}
+                  style={styles.networkButton}
+                  compact
+                >
+                  {environment === 'sandbox' ? 'Sandbox' : 'Live'}
+                </Button>
+              ))}
+            </View>
+            <TextInput label="API user" value={moolreApiUser} onChangeText={setMoolreApiUser} autoCapitalize="none" mode="outlined" style={styles.input} />
+            <TextInput label="Public collection key" value={moolrePublicKey} onChangeText={setMoolrePublicKey} autoCapitalize="none" mode="outlined" style={styles.input} />
+            <TextInput label="Wallet account number" value={moolreAccountNumber} onChangeText={setMoolreAccountNumber} autoCapitalize="none" mode="outlined" style={styles.input} />
+            <TextInput label="Merchant email" value={moolreMerchantEmail} onChangeText={setMoolreMerchantEmail} autoCapitalize="none" keyboardType="email-address" mode="outlined" style={styles.input} />
+            <PasswordTextInput
+              label={settings?.moolre.webhookSecretMasked ? `Wallet callback signing secret (${settings.moolre.webhookSecretMasked})` : 'Wallet callback signing secret'}
+              value={moolreWebhookSecret}
+              onChangeText={setMoolreWebhookSecret}
+              autoCapitalize="none"
+              mode="outlined"
+              style={styles.input}
+              placeholder={settings?.moolre.webhookSecretMasked ? 'Leave blank to keep' : undefined}
+            />
+            <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
+              A public key is required for live payments; sandbox can omit it.
+            </Text>
+          </View>
+        </Card>
           </>
         )}
 
@@ -348,7 +405,7 @@ export default function PaymentsSettingsScreen() {
               <>
                 <Text variant="labelLarge" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>Active gateway</Text>
                 <View style={styles.gatewayRow}>
-                  {['COD', 'PAYSTACK', 'HUBTEL'].map((g) => (
+                  {['COD', 'PAYSTACK', 'HUBTEL', 'MOOLRE'].map((g) => (
                     <Button key={g} mode={activeGateway === g ? 'contained' : 'outlined'} onPress={() => setActiveGateway(g)} style={styles.gatewayBtn} compact>
                       {g}
                     </Button>

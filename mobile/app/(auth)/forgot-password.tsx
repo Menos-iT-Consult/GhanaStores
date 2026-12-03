@@ -40,6 +40,7 @@ export default function ForgotPasswordScreen() {
   }));
 
   async function submit() {
+    if (busy) return;
     const normalizedEmail = email.trim();
     setError(null);
     if (!normalizedEmail) {

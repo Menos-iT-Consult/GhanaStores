@@ -11,10 +11,13 @@
  * Run: npm run test:payments
  */
 import assert from 'node:assert';
+import axios from 'axios';
 import {
   availableMethods, resolveMethod, toClientView, isPaystackReady, isHubtelReady,
+  isMoolreReady, moolreCheckoutPayload, moolreClient, verifyMoolreWebhook,
 } from '../services/storePayments.js';
 import { encryptSecret, decryptSecret, maskSecret, encryptionConfigured } from '../services/secretBox.js';
+import crypto from 'node:crypto';
 
 process.env.PAYMENT_KEYS_ENCRYPTION_SECRET ||= 'a'.repeat(64);
 
@@ -31,6 +34,17 @@ function test(name, fn) {
   }
 }
 
+async function testAsync(name, fn) {
+  try {
+    await fn();
+    pass += 1;
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    fail += 1;
+    console.error(`  FAIL  ${name}\n        ${err.message}`);
+  }
+}
+
 const PS = {
   activeGateway: 'PAYSTACK', enableCod: true,
   paystackPublicKey: 'pk_live_x', paystackSecretKey: 'sk_live_x',
@@ -38,6 +52,12 @@ const PS = {
 const HT = {
   activeGateway: 'HUBTEL', enableCod: false,
   hubtelClientId: 'cid', hubtelClientSecret: 'csec', hubtelMerchantAccountId: 'acct',
+};
+const MR = {
+  activeGateway: 'MOOLRE', enableCod: false,
+  moolreApiUser: 'merchant@example.com', moolreAccountNumber: '1234567890',
+  moolreMerchantEmail: 'merchant@example.com', moolreWebhookSecret: 'wallet-secret',
+  moolreEnvironment: 'sandbox',
 };
 
 console.log('\nDiDwa store payments (BYOK)\n');
@@ -64,6 +84,12 @@ test('a half-configured Hubtel store falls back to COD', () => {
   assert.strictEqual(isHubtelReady(s), false);
   assert.deepStrictEqual(availableMethods(s), ['COD']);
 });
+
+test('a half-configured Moolre store falls back to COD', () => {
+  const s = { ...MR, moolreWebhookSecret: null };
+  assert.strictEqual(isMoolreReady(s), false);
+  assert.deepStrictEqual(availableMethods(s), ['COD']);
+});
 /* --------------------- Active gateway + configuration ---------------------- */
 
 test('a configured Paystack store offers Paystack', () => {
@@ -79,6 +105,16 @@ test('a configured Hubtel store offers Hubtel', () => {
   assert.ok(availableMethods(HT).includes('HUBTEL'));
 });
 
+test('a configured Moolre store offers Moolre', () => {
+  assert.strictEqual(isMoolreReady(MR), true);
+  assert.ok(availableMethods(MR).includes('MOOLRE'));
+});
+
+test('Moolre live mode requires a public collection key', () => {
+  assert.strictEqual(isMoolreReady({ ...MR, moolreEnvironment: 'live' }), false);
+  assert.strictEqual(isMoolreReady({ ...MR, moolreEnvironment: 'live', moolrePublicKey: 'pub' }), true);
+});
+
 test('COD stays available alongside an online gateway when enabled', () => {
   assert.ok(availableMethods(PS).includes('COD'));
 });
@@ -92,7 +128,7 @@ test('COD is always available when it is the active gateway', () => {
 });
 
 test('the result is never empty - there is always a way to pay', () => {
-  for (const s of [null, {}, { activeGateway: 'COD', enableCod: false }, PS, HT]) {
+  for (const s of [null, {}, { activeGateway: 'COD', enableCod: false }, PS, HT, MR]) {
     assert.ok(availableMethods(s).length > 0, 'must always offer something');
   }
 });
@@ -184,10 +220,109 @@ test('the client view for a keyless store is COD and configured:false', () => {
 test('the client view reports configured:true once keys exist', () => {
   assert.strictEqual(toClientView(PS).configured, true);
   assert.strictEqual(toClientView(HT).configured, true);
+  assert.strictEqual(toClientView(MR).configured, true);
 });
 
 test('the client view exposes the public key, which is not a secret', () => {
   assert.strictEqual(toClientView(PS).paystack.publicKey, 'pk_live_x');
+});
+
+test('the Moolre client view masks the webhook secret', () => {
+  const view = toClientView({ ...MR, moolrePublicKey: 'moolre_public' });
+  assert.strictEqual(view.moolre.apiUser, MR.moolreApiUser);
+  assert.strictEqual(view.moolre.publicKey, 'moolre_public');
+  assert.ok(view.moolre.webhookSecretMasked);
+  assert.ok(!JSON.stringify(view).includes(MR.moolreWebhookSecret));
+});
+
+test('Moolre hosted checkout sends the GHS amount and order callback references', () => {
+  assert.deepStrictEqual(
+    moolreCheckoutPayload(MR, {
+      reference: 'ORDER-123',
+      amount: 12.5,
+      callbackUrl: 'https://api.example.test/api/webhooks/moolre',
+      redirectUrl: 'https://shop.example.test/track/ORDER-123',
+    }),
+    {
+      type: 1,
+      amount: '12.50',
+      email: MR.moolreMerchantEmail,
+      externalref: 'ORDER-123',
+      callback: 'https://api.example.test/api/webhooks/moolre',
+      redirect: 'https://shop.example.test/track/ORDER-123',
+      reusable: '0',
+      currency: 'GHS',
+      accountnumber: MR.moolreAccountNumber,
+    },
+  );
+});
+
+test('Moolre webhook signatures require the raw body and a recent timestamp', () => {
+  const body = Buffer.from('{"status":1}');
+  const timestamp = Math.floor(Date.now() / 1000);
+  const digest = crypto.createHmac('sha256', MR.moolreWebhookSecret)
+    .update(`${timestamp}.`)
+    .update(body)
+    .digest('hex');
+  assert.strictEqual(
+    verifyMoolreWebhook(body, `t=${timestamp},v1=${digest}`, MR.moolreWebhookSecret),
+    true,
+  );
+  assert.strictEqual(
+    verifyMoolreWebhook(body, `t=${timestamp - 301},v1=${digest}`, MR.moolreWebhookSecret),
+    false,
+  );
+  assert.strictEqual(
+    verifyMoolreWebhook(Buffer.from('tampered'), `t=${timestamp},v1=${digest}`, MR.moolreWebhookSecret),
+    false,
+  );
+  assert.strictEqual(
+    verifyMoolreWebhook(body.toString('utf8'), `t=${timestamp},v1=${digest}`, MR.moolreWebhookSecret),
+    false,
+  );
+  assert.strictEqual(
+    verifyMoolreWebhook(body, `t=${timestamp},v1=invalid`, MR.moolreWebhookSecret),
+    false,
+  );
+});
+
+await testAsync('Moolre checkout authenticates and rejects non-Moolre redirect URLs', async () => {
+  const originalPost = axios.post;
+  const requests = [];
+  try {
+    axios.post = async (...args) => {
+      requests.push(args);
+      return {
+        data: {
+          status: 1,
+          data: { authorization_url: 'https://pos.moolre.com/checkout/order-123' },
+        },
+      };
+    };
+    const checkout = await moolreClient(MR).initializeTransaction({
+      reference: 'ORDER-123',
+      amount: 12.5,
+      callbackUrl: 'https://api.example.test/api/webhooks/moolre',
+      redirectUrl: 'https://shop.example.test/track/ORDER-123',
+    });
+    assert.strictEqual(checkout.success, true);
+    assert.strictEqual(checkout.authorizationUrl, 'https://pos.moolre.com/checkout/order-123');
+    assert.strictEqual(requests[0][0], 'https://sandbox.moolre.com/embed/link');
+    assert.strictEqual(requests[0][2].headers['X-API-USER'], MR.moolreApiUser);
+    assert.strictEqual(requests[0][2].headers['X-API-PUBKEY'], undefined);
+
+    axios.post = async () => ({
+      data: { status: 1, data: { authorization_url: 'https://attacker.example/checkout' } },
+    });
+    const untrustedLink = await moolreClient(MR).initializeTransaction({
+      reference: 'ORDER-124',
+      amount: 12.5,
+    });
+    assert.strictEqual(untrustedLink.success, false);
+    assert.strictEqual(untrustedLink.authorizationUrl, null);
+  } finally {
+    axios.post = originalPost;
+  }
 });
 
 test('a mask reveals at most the last four characters', () => {

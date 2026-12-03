@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Image,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -13,7 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Snackbar, Text, useTheme } from 'react-native-paper';
-import { ScrollingLoader } from '@/components/ScrollingLoader';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -130,6 +130,7 @@ export default function LoginScreen() {
   };
 
   async function onSubmit() {
+    if (busy || redirecting || !isFormValid) return;
     clearRestoreError();
     setError(null);
     setBusy(true);
@@ -150,7 +151,7 @@ export default function LoginScreen() {
   }
 
   async function onSubmitCode() {
-    if (!challenge) return;
+    if (!challenge || busy || redirecting || !isCodeValid) return;
     setError(null);
     setBusy(true);
     try {
@@ -291,6 +292,8 @@ export default function LoginScreen() {
                       onPressOut={onButtonPressOut}
                       onPress={onSubmit}
                       disabled={busy || redirecting || !isFormValid}
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: busy || redirecting, disabled: busy || redirecting || !isFormValid }}
                       style={[
                         styles.button,
                         { backgroundColor: busy || redirecting || !isFormValid ? colors.surfaceDisabled : colors.primary },
@@ -299,10 +302,10 @@ export default function LoginScreen() {
                       <Animated.View style={buttonAnim}>
                         {busy || redirecting ? (
                           <View style={styles.buttonProgress}>
-                            <ScrollingLoader size={6} color={colors.onPrimary} label="Signing in" />
-                            {redirecting ? (
-                              <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Opening your store…</Text>
-                            ) : null}
+                            <ActivityIndicator size="small" color={colors.onPrimary} />
+                            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+                              {redirecting ? 'Opening your store…' : 'Signing in…'}
+                            </Text>
                           </View>
                         ) : (
                           <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Sign in</Text>
@@ -349,6 +352,8 @@ export default function LoginScreen() {
                       onPressOut={onButtonPressOut}
                       onPress={onSubmitCode}
                       disabled={busy || redirecting || !isCodeValid}
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: busy || redirecting, disabled: busy || redirecting || !isCodeValid }}
                       style={[
                         styles.button,
                         { backgroundColor: busy || redirecting || !isCodeValid ? colors.surfaceDisabled : colors.primary },
@@ -357,10 +362,10 @@ export default function LoginScreen() {
                       <Animated.View style={buttonAnim}>
                         {busy || redirecting ? (
                           <View style={styles.buttonProgress}>
-                            <ScrollingLoader size={6} color={colors.onPrimary} label="Verifying code" />
-                            {redirecting ? (
-                              <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Opening your store…</Text>
-                            ) : null}
+                            <ActivityIndicator size="small" color={colors.onPrimary} />
+                            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+                              {redirecting ? 'Opening your store…' : 'Verifying code…'}
+                            </Text>
                           </View>
                         ) : (
                           <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Verify</Text>

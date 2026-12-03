@@ -5,7 +5,7 @@
  * application assumes:
  *   - payment_settings exists, is 1:1 on store_id
  *   - the gateway-readiness CHECK rejects a gateway with no keys
- *   - orders.payment_method accepts PAYSTACK/HUBTEL and still rejects junk
+ *   - orders.payment_method accepts PAYSTACK/HUBTEL/MOOLRE and still rejects junk
  *   - the wallet columns are renamed, not dropped (payout history is preserved)
  *
  * Run: npm run test:payments-db
@@ -87,7 +87,9 @@ await check('every expected column is present', async () => {
   const have = new Set(rows.map((r) => r.column_name));
   for (const c of [
     'store_id', 'paystack_public_key', 'paystack_secret_key', 'hubtel_client_id',
-    'hubtel_client_secret', 'hubtel_merchant_account_id', 'enable_cod',
+    'hubtel_client_secret', 'hubtel_merchant_account_id', 'moolre_api_user',
+    'moolre_public_key', 'moolre_account_number', 'moolre_merchant_email',
+    'moolre_webhook_secret', 'moolre_environment', 'enable_cod',
     'active_gateway', 'created_at', 'updated_at',
   ]) {
     if (!have.has(c)) throw new Error(`missing column ${c}`);
@@ -133,6 +135,29 @@ await check('a fully-configured Paystack store is accepted', async () => {
   await client.query('DELETE FROM payment_settings WHERE store_id = $1', [storeId]);
 });
 
+await check('a configured Moolre store is accepted', async () => {
+  await client.query(
+    `INSERT INTO payment_settings
+       (store_id, moolre_api_user, moolre_account_number, moolre_merchant_email,
+        moolre_webhook_secret, active_gateway)
+     VALUES ($1, 'merchant@example.test', '1234567890', 'merchant@example.test',
+             'wallet-secret', 'MOOLRE')`,
+    [storeId],
+  );
+  await client.query('DELETE FROM payment_settings WHERE store_id = $1', [storeId]);
+});
+
+await check('an order can snapshot the Moolre processor', async () => {
+  const orderNumber = `MOOLRE-PROBE-${Date.now()}`;
+  await client.query(
+    `INSERT INTO orders
+       (store_id, order_number, payment_method, payment_processor, payment_reference)
+     VALUES ($1, $2, 'MOOLRE', 'STORE_MOOLRE', $2)`,
+    [storeId, orderNumber],
+  );
+  await client.query('DELETE FROM orders WHERE order_number = $1', [orderNumber]);
+});
+
 await check('one store cannot have two settings rows (1:1 enforced)', async () => {
   await client.query(
     `INSERT INTO payment_settings (store_id, active_gateway) VALUES ($1, 'COD')`,
@@ -161,7 +186,7 @@ await check('settings cannot exist for a store that does not', async () => {
 
 /* -------------------------- The widened enum ------------------------------ */
 
-await check('orders.payment_method accepts PAYSTACK and HUBTEL', async () => {
+await check('orders.payment_method accepts PAYSTACK, HUBTEL and MOOLRE', async () => {
   const def = (await client.query(
     `SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint
       WHERE conrelid = 'orders'::regclass AND contype = 'c'
@@ -169,7 +194,7 @@ await check('orders.payment_method accepts PAYSTACK and HUBTEL', async () => {
   )).rows;
   if (!def.length) throw new Error('no payment_method CHECK found');
   const d = def[0].d;
-  for (const m of ['PAYSTACK', 'HUBTEL', 'COD', 'MOMO', 'CASH']) {
+  for (const m of ['PAYSTACK', 'HUBTEL', 'MOOLRE', 'COD', 'MOMO', 'CASH']) {
     if (!d.includes(`'${m}'`)) throw new Error(`${m} missing from the CHECK: ${d}`);
   }
 });

@@ -213,7 +213,7 @@ export default function SettingsScreen() {
             <Divider />
             <List.Item
               title="Payment methods"
-              description="Mobile Money, Paystack, Hubtel, and delivery"
+              description="Mobile Money, Paystack, Hubtel, Moolre, and delivery"
               left={(props) => <List.Icon {...props} icon="credit-card-outline" color={colors.primary} />}
               right={(props) => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => router.push('/settings/payments')}

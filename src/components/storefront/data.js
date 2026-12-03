@@ -17,6 +17,7 @@ export const PAYMENT_LABELS = {
   COD: 'Cash on Delivery',
   PAYSTACK: 'Paystack',
   HUBTEL: 'Mobile Money',
+  MOOLRE: 'Moolre',
 };
 
 export const DEMO_PRODUCTS = [

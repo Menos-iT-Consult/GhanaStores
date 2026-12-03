@@ -98,6 +98,16 @@ production without an independently reviewed and approved operational change.
 | `VERCEL_API_VERSION` | Vercel REST API version. `v10` is retired and answers 404 | `13` |
 | `CNAME_TARGET` | Self-hosted / Caddy target only - no longer the record shown to sellers | Vercel project CNAME, e.g. `01c53a14e266ef4f.vercel-dns-017.com`; else `cname.<PLATFORM_DOMAIN>` |
 
+### Storefront payment providers
+
+Merchants configure their own Paystack, Hubtel or Moolre credentials under
+Payment Settings; these are encrypted at rest and are separate from the
+platform's managed Paystack account. Moolre uses its hosted checkout in the
+selected sandbox/live environment. Set the wallet callback URL in Moolre to
+`https://<your-api-origin>/api/webhooks/moolre` and provide its callback signing
+secret in the merchant settings. Moolre orders are only marked paid after the
+signed callback matches the order reference, wallet account and GHS amount.
+
 ### SEO and sitemaps
 
 - `https://<PLATFORM_DOMAIN>/sitemap.xml` lists the public marketing pages and

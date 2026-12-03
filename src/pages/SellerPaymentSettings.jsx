@@ -1,9 +1,9 @@
 /**
  * DiDwa - Seller Payment Settings (/settings/payments)
  *
- * Merchants may use DiDwa Managed Payments or keep using their own Paystack or
- * Hubtel credentials. BYOK secrets remain encrypted and are never cleared when
- * switching payment modes.
+ * Merchants may use DiDwa Managed Payments or keep using their own Paystack,
+ * Hubtel or Moolre credentials. BYOK secrets remain encrypted and are never
+ * cleared when switching payment modes.
  *
  * Secret-handling rules this page follows:
  *  - Secrets are write-only. The API never returns one, so once saved a key is
@@ -25,6 +25,7 @@ import PasswordInput from '../components/PasswordInput.jsx';
 const GATEWAYS = [
   { id: 'PAYSTACK', label: 'Paystack', hint: 'Cards and Mobile Money via Paystack' },
   { id: 'HUBTEL', label: 'Hubtel', hint: 'Mobile Money and cards via Hubtel' },
+  { id: 'MOOLRE', label: 'Moolre', hint: 'Hosted checkout for Mobile Money and cards' },
   { id: 'COD', label: 'Cash on Delivery', hint: 'No keys needed - the customer pays the rider' },
 ];
 
@@ -34,6 +35,12 @@ const EMPTY = {
   hubtelClientId: '',
   hubtelClientSecret: '',
   hubtelMerchantAccountId: '',
+  moolreApiUser: '',
+  moolrePublicKey: '',
+  moolreAccountNumber: '',
+  moolreMerchantEmail: '',
+  moolreWebhookSecret: '',
+  moolreEnvironment: 'sandbox',
   enableCod: true,
   activeGateway: 'COD',
   paymentMode: 'MANAGED',
@@ -76,6 +83,12 @@ export default function SellerPaymentSettings() {
         hubtelClientId: s.hubtel?.clientId || '',
         hubtelClientSecret: '',
         hubtelMerchantAccountId: s.hubtel?.merchantAccountId || '',
+        moolreApiUser: s.moolre?.apiUser || '',
+        moolrePublicKey: s.moolre?.publicKey || '',
+        moolreAccountNumber: s.moolre?.accountNumber || '',
+        moolreMerchantEmail: s.moolre?.merchantEmail || '',
+        moolreWebhookSecret: '',
+        moolreEnvironment: s.moolre?.environment || 'sandbox',
         enableCod: s.enableCod !== false,
         activeGateway: s.activeGateway || 'COD',
         paymentMode: data.paymentMode || 'MANAGED',
@@ -112,6 +125,12 @@ export default function SellerPaymentSettings() {
   const hubtelReady = Boolean(form.hubtelClientId || state?.hubtel?.configured)
     && Boolean(form.hubtelClientSecret || state?.hubtel?.configured)
     && Boolean(form.hubtelMerchantAccountId || state?.hubtel?.configured);
+  const moolreReady = Boolean(form.moolreApiUser || state?.moolre?.configured)
+    && Boolean(form.moolreAccountNumber || state?.moolre?.configured)
+    && Boolean(form.moolreMerchantEmail || state?.moolre?.configured)
+    && Boolean(form.moolreWebhookSecret || state?.moolre?.configured)
+    && (form.moolreEnvironment !== 'live'
+      || Boolean(form.moolrePublicKey || state?.moolre?.publicKey));
 
   async function runTest() {
     setTesting(true);
@@ -127,6 +146,12 @@ export default function SellerPaymentSettings() {
         hubtelClientId: form.hubtelClientId || undefined,
         hubtelClientSecret: form.hubtelClientSecret || undefined,
         hubtelMerchantAccountId: form.hubtelMerchantAccountId || undefined,
+        moolreApiUser: form.moolreApiUser || undefined,
+        moolrePublicKey: form.moolrePublicKey || undefined,
+        moolreAccountNumber: form.moolreAccountNumber || undefined,
+        moolreMerchantEmail: form.moolreMerchantEmail || undefined,
+        moolreWebhookSecret: form.moolreWebhookSecret || undefined,
+        moolreEnvironment: form.moolreEnvironment,
       });
       setTest(result);
     } catch (err) {
@@ -149,12 +174,18 @@ export default function SellerPaymentSettings() {
         paymentMode: form.paymentMode,
         payoutMomoNumber: form.payoutMomoNumber,
         payoutMomoNetwork: form.payoutMomoNetwork,
+        moolreEnvironment: form.moolreEnvironment,
       };
       if (form.paystackPublicKey) body.paystackPublicKey = form.paystackPublicKey;
       if (form.paystackSecretKey) body.paystackSecretKey = form.paystackSecretKey;
       if (form.hubtelClientId) body.hubtelClientId = form.hubtelClientId;
       if (form.hubtelClientSecret) body.hubtelClientSecret = form.hubtelClientSecret;
       if (form.hubtelMerchantAccountId) body.hubtelMerchantAccountId = form.hubtelMerchantAccountId;
+      if (form.moolreApiUser) body.moolreApiUser = form.moolreApiUser;
+      if (form.moolrePublicKey) body.moolrePublicKey = form.moolrePublicKey;
+      if (form.moolreAccountNumber) body.moolreAccountNumber = form.moolreAccountNumber;
+      if (form.moolreMerchantEmail) body.moolreMerchantEmail = form.moolreMerchantEmail;
+      if (form.moolreWebhookSecret) body.moolreWebhookSecret = form.moolreWebhookSecret;
 
       const data = await api.put('/api/payment-settings', body);
       setState(data.settings);
@@ -165,6 +196,7 @@ export default function SellerPaymentSettings() {
         ...f,
         paystackSecretKey: '',
         hubtelClientSecret: '',
+        moolreWebhookSecret: '',
         payoutMomoNumber: data.payoutMomoNumber || '',
         payoutMomoNetwork: data.payoutMomoNetwork || f.payoutMomoNetwork,
         payoutMomoAccountName: data.payoutMomoAccountName || '',
@@ -196,7 +228,7 @@ export default function SellerPaymentSettings() {
           <CreditCard size={22} /> Payment Settings
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Choose DiDwa Managed Payments or keep using your own Paystack or Hubtel account.
+          Choose DiDwa Managed Payments or keep using your own Paystack, Hubtel or Moolre account.
         </p>
       </header>
 
@@ -218,7 +250,7 @@ export default function SellerPaymentSettings() {
           <Wallet className="mt-0.5 shrink-0 text-slate-400" size={18} />
           <p className="text-sm text-slate-600">
             You have no payment gateway connected yet, so your checkout is{' '}
-            <strong>Cash on Delivery only</strong>. Add a Paystack or Hubtel account below to
+            <strong>Cash on Delivery only</strong>. Add a Paystack, Hubtel or Moolre account below to
             accept online payments.
           </p>
         </div>
@@ -345,7 +377,9 @@ export default function SellerPaymentSettings() {
           </p>
           <div className="space-y-2">
             {GATEWAYS.map((g) => {
-              const ready = g.id === 'COD' ? true : g.id === 'PAYSTACK' ? paystackReady : hubtelReady;
+              const ready = g.id === 'COD' ? true
+                : g.id === 'PAYSTACK' ? paystackReady
+                  : g.id === 'HUBTEL' ? hubtelReady : moolreReady;
               const active = form.activeGateway === g.id;
               return (
                 <label
@@ -438,6 +472,66 @@ export default function SellerPaymentSettings() {
                 id="htAccount" type="text" className={inputCls} value={form.hubtelMerchantAccountId}
                 onChange={set('hubtelMerchantAccountId')} autoComplete="off" spellCheck="false"
               />
+            </div>
+          </div>
+        </section>
+
+        {/* -------------------------------- Moolre ------------------------------- */}
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="mb-1 flex items-center gap-2 text-sm font-bold text-charcoal">
+            Moolre <span className="text-[10px] font-medium text-slate-400">OPTIONAL</span>
+          </h2>
+          <p className="mb-4 text-xs text-slate-500">
+            Configure your wallet credentials and set the Moolre callback URL to{' '}
+            <code>/api/webhooks/moolre</code>.
+          </p>
+          <div className="space-y-4">
+            <div>
+              <label className={labelCls} htmlFor="moolreEnvironment">Environment</label>
+              <select
+                id="moolreEnvironment" className={inputCls} value={form.moolreEnvironment}
+                onChange={set('moolreEnvironment')}
+              >
+                <option value="sandbox">Sandbox</option>
+                <option value="live">Live</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="moolreApiUser">API user</label>
+              <input
+                id="moolreApiUser" type="text" className={inputCls} value={form.moolreApiUser}
+                onChange={set('moolreApiUser')} autoComplete="off" spellCheck="false"
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="moolrePublicKey">Public collection key</label>
+              <input
+                id="moolrePublicKey" type="text" className={inputCls} value={form.moolrePublicKey}
+                onChange={set('moolrePublicKey')} autoComplete="off" spellCheck="false"
+              />
+              <p className="mt-1 text-xs text-slate-400">Required for live checkout; optional in sandbox.</p>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="moolreAccountNumber">Wallet account number</label>
+              <input
+                id="moolreAccountNumber" type="text" className={inputCls} value={form.moolreAccountNumber}
+                onChange={set('moolreAccountNumber')} autoComplete="off"
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="moolreMerchantEmail">Merchant email</label>
+              <input
+                id="moolreMerchantEmail" type="email" className={inputCls} value={form.moolreMerchantEmail}
+                onChange={set('moolreMerchantEmail')} autoComplete="email"
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="moolreWebhookSecret">Wallet callback signing secret</label>
+              <PasswordInput
+                id="moolreWebhookSecret" className={inputCls} value={form.moolreWebhookSecret}
+                onChange={set('moolreWebhookSecret')} autoComplete="new-password" spellCheck="false"
+              />
+              <div className="mt-1.5"><MaskHint masked={state?.moolre?.webhookSecretMasked} /></div>
             </div>
           </div>
         </section>

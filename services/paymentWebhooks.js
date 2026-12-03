@@ -8,16 +8,19 @@
  * -> apply. Verifying first is impossible here, and checking nothing is the trap:
  * an unverified callback that marks an order paid is a free-order attack.
  *
- * The two gateways verify differently, and neither is optional:
+ * The gateways verify differently, and none of their trust checks is optional:
  *   - Paystack SIGNS its callbacks (HMAC-SHA512 over the raw body, keyed by the
  *     store's secret key), so we check the signature.
  *   - Hubtel does NOT sign callbacks, so a payload is self-asserted. The only
  *     trustworthy answer is Hubtel's own status API, queried with the store's
  *     client id/secret and cross-checked against the order.
+ *   - Moolre signs callbacks with a timestamped HMAC-SHA256; the signature,
+ *     merchant account, order reference and amount are all checked.
  */
 import { query, withTransaction } from '../config/database.js';
 import {
-  getSettings, paystackClient, hubtelClient, isPaystackReady, isHubtelReady,
+  getSettings, paystackClient, hubtelClient, moolreClient,
+  isPaystackReady, isHubtelReady, isMoolreReady,
 } from './storePayments.js';
 import { verifyHubtelTransaction } from './hubtelService.js';
 import {
@@ -58,17 +61,21 @@ function paystackEventSucceeded(event) {
 }
 
 /** Only flip an order to PAID; never walk a paid/cancelled order backwards. */
-async function markOrderPaid(order, note) {
+async function markOrderPaid(order, note, transactionId = null) {
   if (order.payment_status === 'PAID' || order.status === 'CANCELLED') {
     return { changed: false, reason: 'already_settled' };
   }
-  await query(
+  const { rows } = await query(
     `UPDATE orders
-        SET status = 'PAID', payment_status = 'PAID', paid_at = COALESCE(paid_at, NOW()),
+        SET status = 'PAID', payment_status = 'PAID', order_status = 'PROCESSING',
+            paid_at = COALESCE(paid_at, NOW()),
+            gateway_transaction_id = COALESCE($2, gateway_transaction_id),
             updated_at = NOW()
-      WHERE id = $1`,
-    [order.id],
+      WHERE id = $1 AND payment_status <> 'PAID' AND status <> 'CANCELLED'
+      RETURNING id`,
+    [order.id, transactionId == null ? null : String(transactionId)],
   );
+  if (!rows[0]) return { changed: false, reason: 'already_settled' };
   console.log(`[payment-webhook] order ${order.order_number} marked PAID (${note})`);
 
   // Instant merchant push so the seller's phone confirms the money landed.
@@ -463,6 +470,58 @@ export async function handleHubtelWebhook(payload = {}, signature = null, rawBod
   }
 
   const result = await markOrderPaid(order, 'hubtel (verified via status API)');
+  return { status: 200, body: { received: true, changed: result.changed, verified: true } };
+}
+
+/* --------------------------------- Moolre ----------------------------------- */
+
+/**
+ * Moolre signs callbacks over the raw body and includes the merchant wallet
+ * account, external reference and amount in the transaction data. All four
+ * must match the store's saved configuration and this order before settlement.
+ */
+export async function handleMoolreWebhook(payload = {}, signature = null, rawBody = null) {
+  const data = payload?.data || {};
+  const reference = String(
+    data.externalref ?? data.reference ?? payload.externalref ?? payload.reference ?? '',
+  ).trim();
+  const order = await findOrderByReference(reference);
+  if (!order || order.payment_processor !== 'STORE_MOOLRE'
+      || order.payment_method !== 'MOOLRE'
+      || order.payment_reference !== reference) {
+    return { status: 404, body: { error: 'Unknown Moolre transaction reference.' } };
+  }
+
+  const settings = await getSettings(order.store_id);
+  if (!isMoolreReady(settings)) {
+    return { status: 400, body: { error: 'Moolre credentials are not configured for this store.' } };
+  }
+  if (!rawBody || !moolreClient(settings).verifyWebhook(rawBody, signature)) {
+    console.warn(`[payment-webhook] Moolre signature rejected for order ${order.order_number}`);
+    return { status: 401, body: { error: 'Invalid signature.' } };
+  }
+
+  const accountNumber = String(data.accountnumber ?? data.accountNumber ?? '').trim();
+  const amountValue = data.amount ?? data.amount_ghs;
+  const amount = Number(amountValue);
+  const currency = String(data.currency || 'GHS').toUpperCase();
+  if (accountNumber !== String(settings.moolreAccountNumber).trim()
+      || !Number.isFinite(amount)
+      || Math.abs(amount - Number(order.total)) > 0.01
+      || currency !== 'GHS') {
+    console.warn(`[payment-webhook] Moolre payment does not match order ${order.order_number}`);
+    return { status: 409, body: { error: 'Payment does not match this order.' } };
+  }
+
+  const succeeded = Number(payload.status) === 1
+    && String(payload.code || '').toUpperCase() === 'P01'
+    && Number(data.txstatus) === 1;
+  if (!succeeded) {
+    return { status: 200, body: { received: true, changed: false, paid: false } };
+  }
+
+  const transactionId = data.transactionid ?? data.transaction_id ?? data.id ?? null;
+  const result = await markOrderPaid(order, 'Moolre signed callback', transactionId);
   return { status: 200, body: { received: true, changed: result.changed, verified: true } };
 }
 

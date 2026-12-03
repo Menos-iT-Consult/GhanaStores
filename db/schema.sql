@@ -422,10 +422,11 @@ ALTER TABLE orders
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_payment_processor_check') THEN
-    ALTER TABLE orders ADD CONSTRAINT orders_payment_processor_check
-      CHECK (payment_processor IS NULL OR payment_processor IN ('PLATFORM_PAYSTACK', 'STORE_PAYSTACK', 'STORE_HUBTEL'));
-  END IF;
+  ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_processor_check;
+  ALTER TABLE orders ADD CONSTRAINT orders_payment_processor_check
+    CHECK (payment_processor IS NULL OR payment_processor IN (
+      'PLATFORM_PAYSTACK', 'STORE_PAYSTACK', 'STORE_HUBTEL', 'STORE_MOOLRE'
+    ));
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS orders_payment_reference_idx
   ON orders (payment_reference) WHERE payment_reference IS NOT NULL;
@@ -529,12 +530,33 @@ CREATE TABLE IF NOT EXISTS payment_settings (
   hubtel_client_id          TEXT,
   hubtel_client_secret      TEXT,
   hubtel_merchant_account_id TEXT,
+  moolre_api_user           TEXT,
+  moolre_public_key         TEXT,
+  moolre_account_number     TEXT,
+  moolre_merchant_email     TEXT,
+  moolre_webhook_secret     TEXT,
+  moolre_environment        TEXT NOT NULL DEFAULT 'sandbox'
+                              CHECK (moolre_environment IN ('sandbox','live')),
   enable_cod                BOOLEAN NOT NULL DEFAULT TRUE,
   active_gateway            TEXT NOT NULL DEFAULT 'COD'
-                              CHECK (active_gateway IN ('PAYSTACK','HUBTEL','COD')),
+                              CHECK (active_gateway IN ('PAYSTACK','HUBTEL','MOOLRE','COD')),
   created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE payment_settings
+  ADD COLUMN IF NOT EXISTS moolre_api_user TEXT,
+  ADD COLUMN IF NOT EXISTS moolre_public_key TEXT,
+  ADD COLUMN IF NOT EXISTS moolre_account_number TEXT,
+  ADD COLUMN IF NOT EXISTS moolre_merchant_email TEXT,
+  ADD COLUMN IF NOT EXISTS moolre_webhook_secret TEXT,
+  ADD COLUMN IF NOT EXISTS moolre_environment TEXT NOT NULL DEFAULT 'sandbox';
+ALTER TABLE payment_settings DROP CONSTRAINT IF EXISTS payment_settings_active_gateway_check;
+ALTER TABLE payment_settings ADD CONSTRAINT payment_settings_active_gateway_check
+  CHECK (active_gateway IN ('PAYSTACK','HUBTEL','MOOLRE','COD'));
+ALTER TABLE payment_settings DROP CONSTRAINT IF EXISTS payment_settings_moolre_environment_check;
+ALTER TABLE payment_settings ADD CONSTRAINT payment_settings_moolre_environment_check
+  CHECK (moolre_environment IN ('sandbox','live'));
 
 -- A gateway may only be the active one when its credentials are actually
 -- present, so a half-saved form cannot leave a store advertising a checkout
@@ -545,6 +567,10 @@ ALTER TABLE payment_settings ADD CONSTRAINT payment_settings_gateway_ready_check
   OR (active_gateway = 'PAYSTACK' AND paystack_secret_key IS NOT NULL AND paystack_public_key IS NOT NULL)
   OR (active_gateway = 'HUBTEL' AND hubtel_client_id IS NOT NULL
       AND hubtel_client_secret IS NOT NULL AND hubtel_merchant_account_id IS NOT NULL)
+  OR (active_gateway = 'MOOLRE' AND moolre_api_user IS NOT NULL
+      AND moolre_account_number IS NOT NULL AND moolre_merchant_email IS NOT NULL
+      AND moolre_webhook_secret IS NOT NULL
+      AND (moolre_environment <> 'live' OR moolre_public_key IS NOT NULL))
 );
 
 -- Webhook signature verification resolves the store from the transaction
@@ -766,7 +792,7 @@ END $$;
 
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
 ALTER TABLE orders ADD CONSTRAINT orders_payment_method_check
-  CHECK (payment_method IN ('CASH','MOMO','COD','PAYSTACK','HUBTEL'));
+  CHECK (payment_method IN ('CASH','MOMO','COD','PAYSTACK','HUBTEL','MOOLRE'));
 
 
 /* -----------------------------------------------------------------------------

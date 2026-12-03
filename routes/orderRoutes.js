@@ -27,6 +27,7 @@ import {
   dispatchLowStockAlerts,
 } from './inventoryRoutes.js';
 import { canonicalDomain } from '../services/domainService.js';
+import { platformDomain } from '../middleware/domainMiddleware.js';
 import { sendOrderSms } from '../services/smsService.js';
 import { sendMerchantPushNotification } from '../services/pushService.js';
 import {
@@ -47,9 +48,10 @@ const ORDER_STATUSES = ['PENDING', 'PROCESSING', 'DELIVERED', 'CANCELLED'];
 const PAYMENT_STATUSES = ['PENDING', 'PAID', 'FAILED'];
 /* Must match the orders.payment_method CHECK constraint in db/schema.sql.
    BANK_TRANSFER was advertised here but rejected by the database.
-   PAYSTACK/HUBTEL name the checkout rail (provider is snapshotted separately);
-   CASH and MOMO are the legacy spellings kept for older orders and the POS. */
-const PAYMENT_METHODS = ['COD', 'MOMO', 'CASH', 'PAYSTACK', 'HUBTEL'];
+   PAYSTACK/HUBTEL/MOOLRE name the checkout rail (provider is snapshotted
+   separately); CASH and MOMO are the legacy spellings kept for older orders
+   and the POS. */
+const PAYMENT_METHODS = ['COD', 'MOMO', 'CASH', 'PAYSTACK', 'HUBTEL', 'MOOLRE'];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,6 +69,34 @@ function managedMethods(settings, profile, policy) {
 function managedActiveGateway(methods) {
   if (methods.includes('PAYSTACK')) return 'PAYSTACK';
   return methods.includes('COD') ? 'COD' : null;
+}
+
+async function storefrontOrderReturnUrl(storeId, orderNumber) {
+  const { rows } = await query(
+    'SELECT custom_domain, subdomain_slug FROM stores WHERE id = $1 LIMIT 1',
+    [storeId],
+  );
+  const store = rows[0];
+  if (!store) return undefined;
+  const hostValue = store.custom_domain
+    || (store.subdomain_slug ? `${store.subdomain_slug}.${platformDomain()}` : '');
+  const host = String(hostValue).trim().replace(/^https?:\/\//i, '').split('/')[0];
+  if (!host || /[\s@]/.test(host)) return undefined;
+  try {
+    const url = new URL(`https://${host}`);
+    if (url.username || url.password) return undefined;
+    url.pathname = `/track/${encodeURIComponent(orderNumber)}`;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function moolreCallbackUrl() {
+  const configuredOrigin = String(process.env.CLIENT_URL || `https://${platformDomain()}`)
+    .split(',')[0]
+    .trim();
+  return new URL('/api/webhooks/moolre', configuredOrigin).toString();
 }
 
 /** Normalise the three accepted body shapes for the fulfilment transition. */
@@ -396,7 +426,12 @@ const orderLines = [];
             msisdn: customerPhone,
             network: b.momoNetwork || 'MTN',
             description: `Order ${created.order_number}`,
-            callbackUrl: `${process.env.CLIENT_URL || ''}/api/webhooks/${paymentMethod.toLowerCase()}`,
+            callbackUrl: paymentMethod === 'MOOLRE'
+              ? moolreCallbackUrl()
+              : `${process.env.CLIENT_URL || ''}/api/webhooks/${paymentMethod.toLowerCase()}`,
+            ...(paymentMethod === 'MOOLRE'
+              ? { redirectUrl: await storefrontOrderReturnUrl(storeId, created.order_number) }
+              : {}),
           });
         }
         // The reference sent to the gateway IS the order number, so the webhook

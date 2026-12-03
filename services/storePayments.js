@@ -23,7 +23,7 @@ import axios from 'axios';
 import { query } from '../config/database.js';
 import { decryptSecret, encryptSecret, maskSecret } from './secretBox.js';
 
-export const GATEWAYS = ['PAYSTACK', 'HUBTEL', 'COD'];
+export const GATEWAYS = ['PAYSTACK', 'HUBTEL', 'MOOLRE', 'COD'];
 
 const PAYSTACK_BASE = process.env.PAYSTACK_BASE_URL || 'https://api.paystack.co';
 const HUBTEL_BASE = process.env.HUBTEL_BASE_URL || 'https://api-txn.hubtel.com';
@@ -46,6 +46,12 @@ function decryptRow(row) {
     hubtelClientId: decryptSecret(row.hubtel_client_id),
     hubtelClientSecret: decryptSecret(row.hubtel_client_secret),
     hubtelMerchantAccountId: decryptSecret(row.hubtel_merchant_account_id),
+    moolreApiUser: decryptSecret(row.moolre_api_user),
+    moolrePublicKey: decryptSecret(row.moolre_public_key),
+    moolreAccountNumber: decryptSecret(row.moolre_account_number),
+    moolreMerchantEmail: decryptSecret(row.moolre_merchant_email),
+    moolreWebhookSecret: decryptSecret(row.moolre_webhook_secret),
+    moolreEnvironment: row.moolre_environment || 'sandbox',
     enableCod: row.enable_cod !== false,
     activeGateway: row.active_gateway || 'COD',
   };
@@ -70,6 +76,17 @@ export function isHubtelReady(s) {
   return Boolean(s && s.hubtelClientId && s.hubtelClientSecret && s.hubtelMerchantAccountId);
 }
 
+export function isMoolreReady(s) {
+  return Boolean(
+    s
+      && s.moolreApiUser
+      && s.moolreAccountNumber
+      && s.moolreMerchantEmail
+      && s.moolreWebhookSecret
+      && (s.moolreEnvironment !== 'live' || s.moolrePublicKey),
+  );
+}
+
 /** Persist settings, encrypting every secret. Callers validate the gateway first. */
 export async function saveSettings(storeId, input, runQuery = query) {
   const sealed = {
@@ -78,25 +95,40 @@ export async function saveSettings(storeId, input, runQuery = query) {
     cid: encryptSecret(input.hubtelClientId),
     csec: encryptSecret(input.hubtelClientSecret),
     acct: encryptSecret(input.hubtelMerchantAccountId),
+    moolreUser: encryptSecret(input.moolreApiUser),
+    moolrePublicKey: encryptSecret(input.moolrePublicKey),
+    moolreAccount: encryptSecret(input.moolreAccountNumber),
+    moolreEmail: encryptSecret(input.moolreMerchantEmail),
+    moolreWebhookSecret: encryptSecret(input.moolreWebhookSecret),
   };
 
   const { rows } = await runQuery(
     `INSERT INTO payment_settings
        (store_id, paystack_public_key, paystack_secret_key,
         hubtel_client_id, hubtel_client_secret, hubtel_merchant_account_id,
+        moolre_api_user, moolre_public_key, moolre_account_number,
+        moolre_merchant_email, moolre_webhook_secret, moolre_environment,
         enable_cod, active_gateway, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
      ON CONFLICT (store_id) DO UPDATE SET
        paystack_public_key        = EXCLUDED.paystack_public_key,
        paystack_secret_key        = EXCLUDED.paystack_secret_key,
        hubtel_client_id           = EXCLUDED.hubtel_client_id,
        hubtel_client_secret       = EXCLUDED.hubtel_client_secret,
        hubtel_merchant_account_id = EXCLUDED.hubtel_merchant_account_id,
+       moolre_api_user            = EXCLUDED.moolre_api_user,
+       moolre_public_key          = EXCLUDED.moolre_public_key,
+       moolre_account_number      = EXCLUDED.moolre_account_number,
+       moolre_merchant_email      = EXCLUDED.moolre_merchant_email,
+       moolre_webhook_secret      = EXCLUDED.moolre_webhook_secret,
+       moolre_environment         = EXCLUDED.moolre_environment,
        enable_cod                 = EXCLUDED.enable_cod,
        active_gateway             = EXCLUDED.active_gateway,
        updated_at                 = NOW()
      RETURNING *`,
     [storeId, sealed.pub, sealed.sec, sealed.cid, sealed.csec, sealed.acct,
+      sealed.moolreUser, sealed.moolrePublicKey, sealed.moolreAccount, sealed.moolreEmail,
+      sealed.moolreWebhookSecret, input.moolreEnvironment || 'sandbox',
       input.enableCod !== false, input.activeGateway || 'COD'],
   );
   return decryptRow(rows[0]);
@@ -115,11 +147,15 @@ export function toClientView(settings) {
       activeGateway: 'COD',
       paystack: { configured: false, publicKey: '', secretKeyMasked: null },
       hubtel: { configured: false, clientId: '', clientSecretMasked: null, merchantAccountId: '' },
+      moolre: {
+        configured: false, apiUser: '', publicKey: '', accountNumber: '',
+        merchantEmail: '', webhookSecretMasked: null, environment: 'sandbox',
+      },
       availableMethods: availableMethods(null),
     };
   }
   return {
-    configured: isPaystackReady(settings) || isHubtelReady(settings),
+    configured: isPaystackReady(settings) || isHubtelReady(settings) || isMoolreReady(settings),
     enableCod: settings.enableCod,
     activeGateway: settings.activeGateway,
     paystack: {
@@ -132,6 +168,15 @@ export function toClientView(settings) {
       clientId: settings.hubtelClientId || '',
       clientSecretMasked: maskSecret(settings.hubtelClientSecret),
       merchantAccountId: settings.hubtelMerchantAccountId || '',
+    },
+    moolre: {
+      configured: isMoolreReady(settings),
+      apiUser: settings.moolreApiUser || '',
+      publicKey: settings.moolrePublicKey || '',
+      accountNumber: settings.moolreAccountNumber || '',
+      merchantEmail: settings.moolreMerchantEmail || '',
+      webhookSecretMasked: maskSecret(settings.moolreWebhookSecret),
+      environment: settings.moolreEnvironment || 'sandbox',
     },
     availableMethods: availableMethods(settings),
   };
@@ -150,6 +195,7 @@ export function availableMethods(settings) {
   const methods = [];
   if (settings.activeGateway === 'PAYSTACK' && isPaystackReady(settings)) methods.push('PAYSTACK');
   if (settings.activeGateway === 'HUBTEL' && isHubtelReady(settings)) methods.push('HUBTEL');
+  if (settings.activeGateway === 'MOOLRE' && isMoolreReady(settings)) methods.push('MOOLRE');
   if (settings.enableCod || settings.activeGateway === 'COD') methods.push('COD');
   return methods.length ? methods : ['COD'];
 }
@@ -171,6 +217,49 @@ export function resolveMethod(settings, requested) {
 const HUBTEL_CHANNELS = { MTN: 'mtn-gh', VODAFONE: 'vodafone-gh', AT: 'airteltigo-gh' };
 function hubtelChannel(network) {
   return HUBTEL_CHANNELS[String(network || 'MTN').toUpperCase()] || HUBTEL_CHANNELS.MTN;
+}
+
+const MOOLRE_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+/** Verify Moolre's timestamped HMAC against the exact raw request bytes. */
+export function verifyMoolreWebhook(rawBody, signature, secret, now = Date.now()) {
+  if (!Buffer.isBuffer(rawBody) || !secret) return false;
+  const match = /^t=(\d+),v1=([a-f0-9]{64})$/i.exec(String(signature || '').trim());
+  if (!match) return false;
+  const timestamp = Number(match[1]);
+  const currentSeconds = Math.floor(now / 1000);
+  if (!Number.isSafeInteger(timestamp)
+      || Math.abs(currentSeconds - timestamp) > MOOLRE_SIGNATURE_TOLERANCE_SECONDS) return false;
+  const expected = crypto.createHmac('sha256', secret)
+    .update(`${timestamp}.`)
+    .update(rawBody)
+    .digest('hex');
+  return safeEqual(match[2].toLowerCase(), expected);
+}
+
+function moolreAuthorizationUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    if (url.protocol !== 'https:' || url.username || url.password
+        || !(url.hostname === 'moolre.com' || url.hostname.endsWith('.moolre.com'))) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function moolreCheckoutPayload(settings, { reference, amount, callbackUrl, redirectUrl }) {
+  return {
+    type: 1,
+    amount: Number(amount).toFixed(2),
+    email: settings.moolreMerchantEmail,
+    externalref: reference,
+    callback: callbackUrl || undefined,
+    redirect: redirectUrl || undefined,
+    reusable: '0',
+    currency: 'GHS',
+    accountnumber: settings.moolreAccountNumber,
+  };
 }
 
 /** Per-store Paystack client. Auth is the merchant's own secret key. */
@@ -215,6 +304,41 @@ export function paystackClient(settings) {
       const a = Buffer.from(String(signature || ''));
       const b = Buffer.from(expected);
       return a.length === b.length && crypto.timingSafeEqual(a, b);
+    },
+  };
+}
+
+/** Per-store Moolre client. Hosted checkout redirects to Moolre's Web POS. */
+export function moolreClient(settings) {
+  const live = settings.moolreEnvironment === 'live';
+  const base = live ? 'https://api.moolre.com' : 'https://sandbox.moolre.com';
+  return {
+    gateway: 'MOOLRE',
+    async initializeTransaction({ reference, amount, callbackUrl, redirectUrl }) {
+      const { data } = await axios.post(
+        `${base}/embed/link`,
+        moolreCheckoutPayload(settings, { reference, amount, callbackUrl, redirectUrl }),
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-USER': settings.moolreApiUser,
+            ...(settings.moolrePublicKey ? { 'X-API-PUBKEY': settings.moolrePublicKey } : {}),
+          },
+          timeout: 20_000,
+          maxRedirects: 0,
+        },
+      );
+      const authorizationUrl = moolreAuthorizationUrl(data?.data?.authorization_url);
+      const success = (data?.status === 1 || data?.status === '1') && Boolean(authorizationUrl);
+      return {
+        success,
+        reference,
+        authorizationUrl,
+        message: data?.message || (success ? null : 'Moolre could not create a checkout link.'),
+      };
+    },
+    verifyWebhook(rawBody, signature) {
+      return verifyMoolreWebhook(rawBody, signature, settings.moolreWebhookSecret);
     },
   };
 }
@@ -319,8 +443,10 @@ export async function chargeStorePayment(storeId, args) {
     };
   }
 
-  const client = method === 'PAYSTACK' ? paystackClient(settings) : hubtelClient(settings);
-  const result = method === 'PAYSTACK'
+  const client = method === 'PAYSTACK'
+    ? paystackClient(settings)
+    : method === 'HUBTEL' ? hubtelClient(settings) : moolreClient(settings);
+  const result = method === 'PAYSTACK' || method === 'MOOLRE'
     ? await client.initializeTransaction(args)
     : await client.requestPayment(args);
 
@@ -341,6 +467,9 @@ export default {
   chargeStorePayment,
   paystackClient,
   hubtelClient,
+  moolreClient,
   isPaystackReady,
   isHubtelReady,
+  isMoolreReady,
+  verifyMoolreWebhook,
 };

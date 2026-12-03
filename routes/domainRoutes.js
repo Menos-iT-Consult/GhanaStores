@@ -1235,6 +1235,7 @@ import { normalizeGhPhone } from '../utils/helpers.js';
 import {
   handlePaystackWebhook,
   handleHubtelWebhook,
+  handleMoolreWebhook,
   findOrderByReference,
   findSubscriptionByReference,
   handleSubscriptionWebhook,
@@ -1257,6 +1258,21 @@ function safeEqual(a, b) {
   if (bufA.length !== bufB.length) return false;
   return timingSafeEqual(bufA, bufB);
 }
+
+/** POST /api/webhooks/moolre - signed merchant BYOK order callbacks. */
+webhookRouter.post('/moolre', async (req, res) => {
+  try {
+    const result = await handleMoolreWebhook(
+      req.body || {},
+      req.get('x-moolre-signature') || '',
+      req.rawBody || null,
+    );
+    return res.status(result.status).json(result.body);
+  } catch (err) {
+    console.error('[payment-webhook] Moolre handler error:', err.message);
+    return res.status(202).json({ received: true, processed: false, reason: 'Handler error.' });
+  }
+});
 
 /**
  * Authenticate a gateway webhook call.

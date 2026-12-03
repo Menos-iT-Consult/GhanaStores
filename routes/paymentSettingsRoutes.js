@@ -20,7 +20,7 @@ import { requireSeller } from '../middleware/authMiddleware.js';
 import { query, withTransaction } from '../config/database.js';
 import {
   GATEWAYS, getSettings, saveSettings, toClientView,
-  isPaystackReady, isHubtelReady,
+  isPaystackReady, isHubtelReady, isMoolreReady,
 } from '../services/storePayments.js';
 import { encryptionConfigured } from '../services/secretBox.js';
 import { normalizeGhPhone } from '../utils/helpers.js';
@@ -41,6 +41,14 @@ function parseBody(b = {}) {
     hubtelClientId: str(b.hubtelClientId),
     hubtelClientSecret: str(b.hubtelClientSecret),
     hubtelMerchantAccountId: str(b.hubtelMerchantAccountId),
+    moolreApiUser: str(b.moolreApiUser),
+    moolrePublicKey: str(b.moolrePublicKey),
+    moolreAccountNumber: str(b.moolreAccountNumber),
+    moolreMerchantEmail: str(b.moolreMerchantEmail),
+    moolreWebhookSecret: str(b.moolreWebhookSecret),
+    moolreEnvironment: b.moolreEnvironment == null
+      ? null
+      : String(b.moolreEnvironment).trim().toLowerCase(),
     enableCod: b.enableCod !== false && b.enableCod !== 'false',
     activeGateway: String(b.activeGateway || 'COD').toUpperCase(),
   };
@@ -60,6 +68,12 @@ async function mergeWithStored(storeId, input) {
     hubtelClientId: pick(input.hubtelClientId, stored.hubtelClientId),
     hubtelClientSecret: pick(input.hubtelClientSecret, stored.hubtelClientSecret),
     hubtelMerchantAccountId: pick(input.hubtelMerchantAccountId, stored.hubtelMerchantAccountId),
+    moolreApiUser: pick(input.moolreApiUser, stored.moolreApiUser),
+    moolrePublicKey: pick(input.moolrePublicKey, stored.moolrePublicKey),
+    moolreAccountNumber: pick(input.moolreAccountNumber, stored.moolreAccountNumber),
+    moolreMerchantEmail: pick(input.moolreMerchantEmail, stored.moolreMerchantEmail),
+    moolreWebhookSecret: pick(input.moolreWebhookSecret, stored.moolreWebhookSecret),
+    moolreEnvironment: input.moolreEnvironment || stored.moolreEnvironment || 'sandbox',
     enableCod: input.enableCod,
     activeGateway: input.activeGateway,
   };
@@ -141,6 +155,42 @@ async function pingHubtel({ hubtelClientId, hubtelClientSecret, hubtelMerchantAc
   }
 }
 
+async function pingMoolre(settings) {
+  if (!isMoolreReady(settings)) {
+    return {
+      valid: false,
+      message: 'Moolre API user, account number, merchant email and wallet webhook secret are required; live mode also needs a public key.',
+    };
+  }
+  const base = settings.moolreEnvironment === 'live'
+    ? 'https://api.moolre.com'
+    : 'https://sandbox.moolre.com';
+  try {
+    const { data } = await axios.post(
+      `${base}/open/account/status`,
+      { type: 1, accountnumber: settings.moolreAccountNumber },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-USER': settings.moolreApiUser,
+          ...(settings.moolrePublicKey ? { 'X-API-PUBKEY': settings.moolrePublicKey } : {}),
+        },
+        timeout: 15_000,
+      },
+    );
+    if (data?.status === 1 || data?.status === '1') {
+      return { valid: true, message: 'Moolre credentials verified.' };
+    }
+    return { valid: false, message: data?.message || 'Moolre rejected these credentials.' };
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) return { valid: false, message: 'Moolre rejected the API user or public key.' };
+    if (status === 404) return { valid: false, message: 'Moolre could not find the account number.' };
+    if (err?.code === 'ECONNABORTED') return { valid: false, message: 'Moolre did not respond in time. Try again.' };
+    return { valid: false, message: 'Could not reach Moolre. Check your connection and try again.' };
+  }
+}
+
 router.post('/test', requireSeller, async (req, res, next) => {
   try {
     if (!encryptionConfigured()) {
@@ -159,6 +209,8 @@ router.post('/test', requireSeller, async (req, res, next) => {
       result = await pingPaystack(merged.paystackPublicKey, merged.paystackSecretKey);
     } else if (gateway === 'HUBTEL') {
       result = await pingHubtel(merged);
+    } else if (gateway === 'MOOLRE') {
+      result = await pingMoolre(merged);
     } else {
       return res.json({ valid: true, gateway: 'COD', message: 'Cash on Delivery needs no credentials.' });
     }
@@ -180,7 +232,9 @@ router.put('/', requireSeller, async (req, res, next) => {
     }
     const hasByokCredentials = Boolean(
       merged.paystackPublicKey || merged.paystackSecretKey || merged.hubtelClientId
-      || merged.hubtelClientSecret || merged.hubtelMerchantAccountId,
+      || merged.hubtelClientSecret || merged.hubtelMerchantAccountId || merged.moolreApiUser
+      || merged.moolrePublicKey || merged.moolreAccountNumber || merged.moolreMerchantEmail
+      || merged.moolreWebhookSecret,
     );
     if (!encryptionConfigured() && (paymentMode === 'BYOK' || hasByokCredentials)) {
       return res.status(503).json({
@@ -226,6 +280,18 @@ router.put('/', requireSeller, async (req, res, next) => {
     if (merged.activeGateway === 'HUBTEL' && !isHubtelReady(merged)) {
       return res.status(400).json({ error: 'Add the Hubtel client ID, client secret and merchant account ID before selecting Hubtel.' });
     }
+    if (merged.activeGateway === 'MOOLRE' && !isMoolreReady(merged)) {
+      return res.status(400).json({
+        error: 'Add the Moolre API user, account number, merchant email and wallet webhook secret; live mode also needs a public key.',
+      });
+    }
+    if (merged.activeGateway === 'MOOLRE'
+        && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(merged.moolreMerchantEmail)) {
+      return res.status(400).json({ error: 'Enter a valid Moolre merchant email address.' });
+    }
+    if (!['sandbox', 'live'].includes(merged.moolreEnvironment)) {
+      return res.status(400).json({ error: 'Moolre environment must be sandbox or live.' });
+    }
     if (!merged.enableCod && merged.activeGateway === 'COD') {
       return res.status(400).json({ error: 'Cash on Delivery is your active gateway, so it cannot also be disabled.' });
     }
@@ -257,7 +323,8 @@ router.put('/', requireSeller, async (req, res, next) => {
     // a key value.
     console.log(
       `[payment-settings] store=${req.store.id} gateway=${saved.activeGateway} `
-      + `paystack=${isPaystackReady(saved)} hubtel=${isHubtelReady(saved)} mode=${paymentMode}`,
+      + `paystack=${isPaystackReady(saved)} hubtel=${isHubtelReady(saved)} `
+      + `moolre=${isMoolreReady(saved)} mode=${paymentMode}`,
     );
 
     const profile = await getManagedStoreProfile(req.store.id, query);

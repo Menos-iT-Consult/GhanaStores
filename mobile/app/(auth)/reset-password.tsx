@@ -39,6 +39,7 @@ export default function ResetPasswordScreen() {
   }));
 
   async function submit() {
+    if (busy) return;
     setError(null);
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
