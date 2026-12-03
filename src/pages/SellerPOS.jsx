@@ -1,7 +1,7 @@
 /**
  * In-store POS terminal (Module 4) + Rider Transit Balance panel.
  * Quick product grid, cart with loyalty redemption, CASH / MoMo checkout,
- * and one-click rider cash reconciliation into the merchant wallet.
+ * and rider cash transit confirmation.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { api, ghs, queueOfflineSale, flushOfflineSales } from '../api.js';
@@ -147,7 +147,7 @@ export default function SellerPOS() {
       setRiderName(''); setRiderPhone('');
       setCodOrders([]);
       setRiders(await api.get('/api/pos/riders'));
-      setFeedback({ ok: true, msg: 'Cash handed to rider. Track it under Rider Transit.' });
+      setFeedback({ ok: true, msg: 'COD orders assigned to rider. Track expected cash under Rider Transit.' });
     } catch (e) {
       setFeedback({ ok: false, msg: e.message });
     } finally {
@@ -155,10 +155,15 @@ export default function SellerPOS() {
     }
   }
 
-  async function reconcile(id) {
+  async function confirmCashReceived(transit) {
+    const confirmed = window.confirm(
+      `Confirm that you received GHS ${Number(transit.amount).toFixed(2)} from ${transit.rider_name} and the delivery is complete?`,
+    );
+    if (!confirmed) return;
+
     setBusy(true);
     try {
-      const d = await api.post(`/api/pos/riders/${id}/reconcile`, {});
+      const d = await api.post(`/api/pos/riders/${transit.id}/reconcile`, { confirmCashReceived: true });
       setFeedback({ ok: true, msg: d.message });
       setRiders(await api.get('/api/pos/riders'));
     } catch (e) {
@@ -176,11 +181,11 @@ export default function SellerPOS() {
         </div>
       )}
 
-      {/* Rider Transit Balance panel */}
+      {/* Rider cash tracking */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500">
-            <IconTruck size={17} className="text-orange-600" /> Rider Transit Balance
+            <IconTruck size={17} className="text-orange-600" /> Rider Cash Tracking
           </h3>
           {riders && (
             <span className={`rounded-full px-3 py-1 text-xs font-bold ${Number(riders.transitTotal) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
@@ -200,9 +205,9 @@ export default function SellerPOS() {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-sm font-extrabold text-charcoal">{ghs(t.amount)}</span>
-                      <button type="button" onClick={() => reconcile(t.id)} disabled={busy}
+                      <button type="button" onClick={() => confirmCashReceived(t)} disabled={busy}
                         className="rounded-lg bg-emerald-brand px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50">
-                        Reconcile
+                        Confirm cash received
                       </button>
                     </div>
                   </li>

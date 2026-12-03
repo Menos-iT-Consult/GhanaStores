@@ -64,8 +64,8 @@ export default function SellerAnalytics() {
           value={ghs(kpis.totalRevenue)} sub={`Today ${ghs(kpis.todayRevenue)}`} />
         <KpiCard icon={IconReceipt} tone="bg-emerald-brand" label="Paid Orders"
           value={kpis.paidOrders.toLocaleString()} sub={`${ghs(kpis.averageOrderValue)} AOV`} />
-        <KpiCard icon={IconWallet} tone="bg-orange-600" label="Rider Transit Cash"
-          value={ghs(operations.transitCash)} sub="Awaiting reconciliation" />
+        <KpiCard icon={IconWallet} tone="bg-orange-600" label="Cash With Riders"
+          value={ghs(operations.transitCash)} sub="Awaiting your confirmation" />
         <KpiCard icon={IconUsers} tone="bg-violet-600" label="Loyalty Members"
           value={operations.loyaltyMembers.toLocaleString()}
           sub={`${operations.outstandingPoints.toLocaleString()} pts outstanding`} />

@@ -1,7 +1,7 @@
 ﻿/**
  * DiDwa - Offline POS & COD Reconciliation Routes
  * MODULE 4: In-store register sales (cash / MoMo) with atomic inventory
- * decrement + loyalty awarding, plus Rider Transit Balance tracking and
+ * decrement + loyalty awarding, plus rider cash transit tracking and
  * one-click cash reconciliation into the merchant wallet.
  */
 import { Router } from 'express';
@@ -123,7 +123,7 @@ router.post('/riders/dispatch', requireActiveSeller, async (req, res, next) => {
     });
 
     res.status(201).json({
-      message: `GHS ${Number(result.amount).toFixed(2)} handed to ${riderName}. Track it under Rider Transit.`,
+      message: `COD orders dispatched to ${riderName}. Track the GHS ${Number(result.amount).toFixed(2)} expected cash under Rider Transit.`,
       transit: { ...result, amount: Number(result.amount), riderName },
     });
   } catch (err) {
@@ -163,12 +163,16 @@ router.get('/riders', requireActiveSeller, async (req, res, next) => {
   }
 });
 
-/* --------------- One-click reconciliation into merchant wallet --------------- */
+/* ---------------- Confirm returned rider cash and delivery ----------------- */
 router.post('/riders/:id/reconcile', requireActiveSeller, async (req, res, next) => {
+  if (req.body?.confirmCashReceived !== true) {
+    return res.status(400).json({ error: 'Confirm that the rider returned the cash before reconciling this transit.' });
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Lock BOTH the transit row and the wallet row before moving money.
+    // Lock the transit before closing it. No platform wallet transaction occurs.
     const lock = await client.query(
       `SELECT rt.* FROM rider_transits rt
         WHERE rt.id = $1 AND rt.store_id = $2 AND rt.status = 'TRANSIT'
@@ -204,7 +208,7 @@ router.post('/riders/:id/reconcile', requireActiveSeller, async (req, res, next)
     client.release();
 
     res.json({
-      message: `Reconciled GHS ${Number(transit.amount).toFixed(2)} from ${transit.rider_name} into your available balance.`,
+      message: `Confirmed receipt of GHS ${Number(transit.amount).toFixed(2)} from ${transit.rider_name}. Associated orders marked delivered.`,
       transit: { ...done.rows[0], amount: Number(done.rows[0].amount) },
     });
   } catch (err) {
