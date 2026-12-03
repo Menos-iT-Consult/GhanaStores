@@ -128,6 +128,33 @@ export function tldOf(domainName) {
     .includes(lastTwo) ? lastTwo : parts[parts.length - 1];
 }
 
+export function parseDomainSearchInput(value) {
+  const raw = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split(/[/?#]/, 1)[0]
+    .replace(/^www\./, '')
+    .replace(/\.$/, '');
+
+  if (!raw) return { name: '', extension: null };
+
+  if (raw.includes('.')) {
+    const extension = tldOf(raw);
+    const name = extension ? raw.slice(0, -(extension.length + 1)) : '';
+    if (!extension || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) {
+      throw Object.assign(new Error('Enter a valid domain name, e.g. mybrand.com.'), { status: 400 });
+    }
+    return { name, extension };
+  }
+
+  const name = raw.replace(/[^a-z0-9-]/g, '');
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) {
+    throw Object.assign(new Error('Enter a valid name to search.'), { status: 400 });
+  }
+  return { name, extension: null };
+}
+
 /**
  * The authoritative price for a domain about to be bought, resolved on the
  * server. Throws for a TLD the platform does not sell, so a caller cannot buy

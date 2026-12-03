@@ -441,6 +441,15 @@ router.post('/connect-existing', requireSeller, async (req, res, next) => {
       return res.status(400).json({ error: 'Enter a valid domain name, e.g. mybrand.com' });
     }
 
+    const existing = await query(
+      `SELECT store_id FROM store_domains
+        WHERE LOWER(domain_name) = ANY ($1::text[]) LIMIT 1`,
+      [domainCandidates(domainName)],
+    );
+    if (existing.rows[0] && String(existing.rows[0].store_id) !== String(req.auth.sub)) {
+      return res.status(409).json({ error: 'That domain is already connected to another store.' });
+    }
+
     const result = await domainService.connectExistingDomain({
       storeId: req.auth.sub,
       domainName,
@@ -453,6 +462,7 @@ router.post('/connect-existing', requireSeller, async (req, res, next) => {
          status = EXCLUDED.status,
          custom_hostname_id = EXCLUDED.custom_hostname_id,
          updated_at = NOW()
+       WHERE store_domains.store_id = EXCLUDED.store_id
        RETURNING id`,
       [
         req.auth.sub,
@@ -589,8 +599,30 @@ router.get('/verify-status', requireSeller, async (req, res, next) => {
     if (!domainName) {
       return res.status(400).json({ error: 'domain query parameter is required.' });
     }
+    const ownedDomain = await query(
+      `SELECT id FROM store_domains
+        WHERE store_id = $1 AND LOWER(domain_name) = LOWER($2)
+        LIMIT 1`,
+      [req.auth.sub, domainName],
+    );
+    if (!ownedDomain.rows[0]) {
+      return res.status(404).json({ error: 'Domain was not found in your account.' });
+    }
 
     const result = await domainService.verifyDomainStatus(domainName);
+
+    if (result.status === 'ACTIVE') {
+      // Never steal a domain already attached to a different tenant. LOWER()
+      // on both sides so a differently-cased row cannot be bypassed.
+      const taken = await query(
+        'SELECT 1 FROM stores WHERE LOWER(custom_domain) = LOWER($1) AND id <> $2 LIMIT 1',
+        [result.domainName, req.auth.sub],
+      );
+      if (taken.rows.length > 0) {
+        return res.status(409).json({ error: 'This domain is already connected to another store.' });
+      }
+      await query('UPDATE stores SET custom_domain = LOWER($1) WHERE id = $2', [result.domainName, req.auth.sub]);
+    }
 
     if (result.status) {
       await query(
@@ -604,17 +636,6 @@ router.get('/verify-status', requireSeller, async (req, res, next) => {
           result.domainName,
         ],
       );
-      if (result.status === 'ACTIVE') {
-        // Never steal a domain already attached to a different tenant. LOWER()
-        // on both sides so a differently-cased row cannot be bypassed.
-        const taken = await query(
-          'SELECT 1 FROM stores WHERE LOWER(custom_domain) = LOWER($1) AND id <> $2 LIMIT 1',
-          [result.domainName, req.auth.sub],
-        );
-        if (taken.rows.length === 0) {
-          await query('UPDATE stores SET custom_domain = LOWER($1) WHERE id = $2', [result.domainName, req.auth.sub]);
-        }
-      }
     }
 
     return res.json({
@@ -633,13 +654,17 @@ router.get('/list', requireSeller, async (req, res, next) => {
   try {
     const { rows } = await query(
       `SELECT id, domain_name, provider, status, ssl_status, custom_hostname_id,
-              dns_target_a, dns_target_cname, price_paid_ghs, registered_at, created_at, updated_at
+              dns_target_a, dns_target_cname, price_paid_ghs, registered_at,
+              domain_expires_at, included_domain, created_at, updated_at
          FROM store_domains
         WHERE store_id = $1
         ORDER BY created_at DESC`,
       [req.auth.sub],
     );
-    return res.json({ domains: rows });
+    return res.json({
+      domains: rows,
+      dns: { records: DNS_RECORDS, fallbackOrigin: FALLBACK_ORIGIN, note: ROOT_CNAME_NOTE },
+    });
   } catch (err) {
     next(err);
   }
@@ -885,16 +910,12 @@ router.post('/included/claim', requireSeller, async (req, res, next) => {
       await withTransaction(async (t) => {
         await t.query(
           `UPDATE store_domains
-              SET status = 'ACTIVE', custom_hostname_id = $1,
+                SET status = 'PENDING_DNS', ssl_status = 'pending', custom_hostname_id = $1,
                   registered_at = COALESCE(registered_at, NOW()),
                   domain_expires_at = COALESCE(domain_expires_at, NOW() + make_interval(years => $2)),
                   updated_at = NOW()
             WHERE id = $3 AND store_id = $4`,
           [provisioned.hostnameId, catalog.scaleDomainYears, reservation.domain.id, req.auth.sub],
-        );
-        await t.query(
-          `UPDATE stores SET custom_domain = LOWER($1) WHERE id = $2`,
-          [clean, req.auth.sub],
         );
         await t.query(
           `UPDATE scale_domain_entitlements SET status = 'COMPLETED', updated_at = NOW()
@@ -1283,18 +1304,18 @@ function verifyWebhook(req) {
 }
 
 /**
- * Close the loop on a PAID domain purchase: mark the pending row ACTIVE and
- * attach the hostname to the tenant that bought it. Shared by the Hubtel and
- * Paystack webhook branches so both enforce the same two ownership rules: only
- * a real PURCHASED row for this store can activate, and a hostname already
- * attached to another tenant is never stolen.
+ * Close the loop on a PAID domain purchase: record successful registration and
+ * keep the hostname pending until DNS and SSL verification. Shared by the
+ * Hubtel and Paystack webhook branches so both enforce the same ownership
+ * rules: only a real PURCHASED row for this store can be fulfilled, and a
+ * hostname already attached to another tenant is never stolen.
  */
 async function activatePurchasedDomain(storeId, domainName, providerDomainId = null, customHostnameId = null) {
   return withTransaction(async (t) => {
-    /* A paid purchase may activate only for its reserving store. Keep the
-       ownership check, tenant attachment, and status update atomic. */
+    /* A paid purchase may finish registration only for its reserving store.
+       DNS verification later makes it the store's live custom domain. */
     const owned = await t.query(
-      `SELECT 1 FROM store_domains
+      `SELECT status FROM store_domains
         WHERE store_id = $1 AND LOWER(domain_name) = LOWER($2)
           AND provider = 'PURCHASED'
         LIMIT 1 FOR UPDATE`,
@@ -1304,6 +1325,7 @@ async function activatePurchasedDomain(storeId, domainName, providerDomainId = n
       console.warn('[webhook] no pending purchase for', domainName, '-> ignoring');
       return { activated: false, reason: 'unknown_purchase' };
     }
+    if (owned.rows[0].status === 'ACTIVE') return { activated: true, alreadyActive: true };
 
     const taken = await t.query(
       'SELECT 1 FROM stores WHERE LOWER(custom_domain) = LOWER($1) AND id <> $2 LIMIT 1',
@@ -1314,12 +1336,9 @@ async function activatePurchasedDomain(storeId, domainName, providerDomainId = n
       return { activated: false, reason: 'domain_taken' };
     }
     await t.query(
-      `UPDATE stores SET custom_domain = LOWER($1) WHERE id = $2`,
-      [String(domainName).toLowerCase().trim(), storeId],
-    );
-    await t.query(
       `UPDATE store_domains
-          SET status = 'ACTIVE',
+          SET status = 'PENDING_DNS',
+              ssl_status = 'pending',
               registered_at = COALESCE(registered_at, NOW()),
               domain_expires_at = COALESCE(domain_expires_at, NOW() + INTERVAL '1 year'),
               provider_domain_id = COALESCE($3, provider_domain_id),
@@ -1328,7 +1347,7 @@ async function activatePurchasedDomain(storeId, domainName, providerDomainId = n
         WHERE store_id = $1 AND LOWER(domain_name) = LOWER($2)`,
       [storeId, domainName, providerDomainId, customHostnameId],
     );
-    return { activated: true };
+    return { activated: true, status: 'PENDING_DNS' };
   });
 }
 
@@ -1340,7 +1359,7 @@ async function activatePurchasedDomain(storeId, domainName, providerDomainId = n
 async function findPendingDomainPurchase(reference, storeId, domainName) {
   if (reference) {
     const { rows } = await query(
-      `SELECT status, price_paid_ghs, provider_domain_id FROM store_domains
+      `SELECT status, price_paid_ghs, provider_domain_id, custom_hostname_id FROM store_domains
         WHERE purchase_reference = $1 AND provider = 'PURCHASED' LIMIT 1`,
       [String(reference).trim()],
     );
@@ -1348,7 +1367,7 @@ async function findPendingDomainPurchase(reference, storeId, domainName) {
   }
   if (storeId && domainName) {
     const { rows } = await query(
-      `SELECT status, price_paid_ghs, provider_domain_id FROM store_domains
+      `SELECT status, price_paid_ghs, provider_domain_id, custom_hostname_id FROM store_domains
         WHERE store_id = $1 AND LOWER(domain_name) = LOWER($2) AND provider = 'PURCHASED'
         LIMIT 1`,
       [storeId, String(domainName).trim()],
@@ -1373,6 +1392,10 @@ async function domainPaymentGuards(pending, paidAmountGhs) {
     return { reason: 'Unknown purchase.' };
   }
   if (pending?.status === 'ACTIVE') {
+    return { reason: 'Already settled.' };
+  }
+  if (pending?.status === 'PENDING_DNS'
+      && pending.provider_domain_id && pending.custom_hostname_id) {
     return { reason: 'Already settled.' };
   }
   // Legacy pending rows (created before the price was recorded) carry NULL and

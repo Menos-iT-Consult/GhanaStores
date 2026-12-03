@@ -146,7 +146,7 @@ function PrimaryDomainCard({ subdomain, customDomain }) {
  * Tab 1: Connect Existing Domain (BYOD)
  * ========================================================================= */
 
-function ConnectExistingTab({ storeId = null }) {
+function ConnectExistingTab({ storeId = null, onDomainChange }) {
   const [domainInput, setDomainInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -164,8 +164,9 @@ function ConnectExistingTab({ storeId = null }) {
     if (!isValidFormat) { setError('Enter a valid domain, e.g. mybrand.com or www.mybrand.com'); return; }
     setBusy(true);
     try {
-      const res = await api.post('/api/domains/connect-existing', { domainName: domainInput.trim(), ...(storeId ? { storeId } : {}) });
+      const res = await api.post('/api/domains/add', { domainName: domainInput.trim(), ...(storeId ? { storeId } : {}) });
       setResult(res);
+      await onDomainChange?.();
     } catch (err) {
       setError(err.message || 'Failed to connect domain.');
     } finally {
@@ -180,6 +181,7 @@ function ConnectExistingTab({ storeId = null }) {
     try {
       const res = await api.get(`/api/domains/verify-status?domain=${encodeURIComponent(result.domainName)}`);
       setResult((prev) => ({ ...prev, status: res.status, ssl: res.ssl, verificationErrors: res.verificationErrors }));
+      await onDomainChange?.();
     } catch (err) {
       setError(err.message || 'Verification check failed.');
     } finally {
@@ -329,7 +331,7 @@ function HubtelCheckoutDrawer({ domain, priceGhs, storeId = null, onClose }) {
                 <span className="text-emerald-600 font-medium">Free</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-slate-600"><CheckCircle2 size={13} className="text-emerald-500" aria-hidden="true" /> Managed DNS</span>
+                <span className="flex items-center gap-1.5 text-slate-600"><CheckCircle2 size={13} className="text-emerald-500" aria-hidden="true" /> DNS setup guidance</span>
                 <span className="text-emerald-600 font-medium">Included</span>
               </div>
               <div className="border-t border-slate-200 pt-2.5">
@@ -379,7 +381,7 @@ function HubtelCheckoutDrawer({ domain, priceGhs, storeId = null, onClose }) {
  * Tab 2: Buy New Domain
  * ========================================================================= */
 
-function BuyNewDomainTab({ storeId = null }) {
+function BuyNewDomainTab({ storeId = null, onDomainChange }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searched, setSearched] = useState(false);
@@ -421,8 +423,9 @@ function BuyNewDomainTab({ storeId = null }) {
     setIncludedNotice('');
     try {
       await api.post('/api/domains/included/claim', { domainName: domain });
-      setIncludedNotice(`${domain} was registered with your Scale annual domain benefit.`);
+      setIncludedNotice(`${domain} was registered with your Scale annual domain benefit. Add its DNS records, then check DNS and SSL.`);
       await refreshIncludedStatus();
+      await onDomainChange?.();
     } catch (err) {
       const message = err.message || 'Could not claim this domain.';
       try {
@@ -444,6 +447,7 @@ function BuyNewDomainTab({ storeId = null }) {
       await api.post('/api/domains/included/renew', { domainName: domain });
       setIncludedNotice(`${domain} was renewed with your Scale annual domain benefit.`);
       await refreshIncludedStatus();
+      await onDomainChange?.();
     } catch (err) {
       setIncludedError(err.message || 'Could not renew this domain.');
     } finally {
@@ -480,6 +484,11 @@ function BuyNewDomainTab({ storeId = null }) {
                     Expires {new Date(domain.expiresAt).toLocaleDateString()}
                   </span>
                 ) : null}
+                <span className={`ml-2 text-xs font-semibold ${
+                  domain.status === 'ACTIVE' ? 'text-emerald-700' : 'text-amber-700'
+                }`}>
+                  {domain.status === 'ACTIVE' ? 'Connected' : domain.status === 'FAILED' ? 'Setup failed' : 'DNS setup required'}
+                </span>
               </span>
               {domain.canRetry ? (
                 <button type="button" disabled={Boolean(includedBusy)}
@@ -572,10 +581,57 @@ function BuyNewDomainTab({ storeId = null }) {
 
 export default function DomainManager({ subdomain, storeId = null }) {
   const [activeTab, setActiveTab] = useState('connect');
+  const [domainInfo, setDomainInfo] = useState(null);
+  const [domains, setDomains] = useState([]);
+  const [domainsLoading, setDomainsLoading] = useState(true);
+  const [domainsError, setDomainsError] = useState('');
+  const [verifyError, setVerifyError] = useState('');
+  const [verifyNotice, setVerifyNotice] = useState('');
+  const [checkingDomain, setCheckingDomain] = useState('');
+  const { copied, copy } = useCopyToClipboard();
   const cachedStore = getCachedStore();
   const resolvedSubdomain = subdomain || cachedStore?.subdomain_slug;
   const resolvedCustomDomain = cachedStore?.custom_domain || null;
   const resolvedStoreId = storeId ?? getCachedStore()?.id ?? null;
+
+  const refreshDomains = useCallback(async () => {
+    setDomainsLoading(true);
+    setDomainsError('');
+    try {
+      const [info, list] = await Promise.all([
+        api.get('/api/domains/my'),
+        api.get('/api/domains/list'),
+      ]);
+      setDomainInfo(info);
+      setDomains(Array.isArray(list.domains) ? list.domains : []);
+    } catch (err) {
+      setDomainsError(err.message || 'Could not load your domains.');
+    } finally {
+      setDomainsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { refreshDomains(); }, [refreshDomains]);
+
+  async function verifyDomain(domainName) {
+    setCheckingDomain(domainName);
+    setVerifyError('');
+    setVerifyNotice('');
+    try {
+      const result = await api.get(`/api/domains/verify-status?domain=${encodeURIComponent(domainName)}`);
+      setVerifyNotice(result.status === 'ACTIVE'
+        ? `${domainName} is connected and SSL is ready.`
+        : `${domainName} is still waiting for DNS or SSL verification.`);
+      await refreshDomains();
+    } catch (err) {
+      setVerifyError(err.message || 'Could not verify this domain.');
+    } finally {
+      setCheckingDomain('');
+    }
+  }
+
+  const primaryCustomDomain = domainInfo ? domainInfo.customDomain : resolvedCustomDomain;
+  const dnsRecords = dnsRows(domainInfo?.dns);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
@@ -585,7 +641,103 @@ export default function DomainManager({ subdomain, storeId = null }) {
         </h1>
         <p className="mt-1 text-sm text-slate-400">Connect an existing domain or buy a new one for your store.</p>
       </div>
-      <PrimaryDomainCard subdomain={resolvedSubdomain} customDomain={resolvedCustomDomain} />
+      <PrimaryDomainCard subdomain={domainInfo?.subdomain || resolvedSubdomain} customDomain={primaryCustomDomain} />
+
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div>
+            <h2 className="text-sm font-bold text-charcoal">Your domains</h2>
+            <p className="mt-0.5 text-xs text-slate-400">Domain status and setup instructions stay here after you leave this page.</p>
+          </div>
+          <button type="button" onClick={refreshDomains} disabled={domainsLoading}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+            <RefreshCw size={13} className={domainsLoading ? 'animate-spin' : ''} aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
+        {domainsError && <div className="p-5"><ErrorNotice error={domainsError} intent="action" compact /></div>}
+        {verifyError && <div className="px-5 pt-4"><ErrorNotice error={verifyError} intent="action" compact /></div>}
+        {verifyNotice && <p role="status" className="mx-5 mt-4 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">{verifyNotice}</p>}
+        {domainsLoading ? (
+          <div className="flex h-24 items-center justify-center text-slate-400">
+            <Loader2 size={22} className="animate-spin" aria-label="Loading domains" />
+          </div>
+        ) : domains.length ? (
+          <div className="divide-y divide-slate-100">
+            {domains.map((domain) => {
+              const isPending = domain.status === 'PENDING_DNS';
+              const waitingForRegistration = isPending && domain.provider === 'PURCHASED' && !domain.registered_at;
+              return (
+                <article key={domain.id} className="space-y-3 px-5 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-all text-sm font-bold text-charcoal">{domain.domain_name}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {domain.provider === 'PURCHASED' ? 'Purchased through DiDwa' : 'Connected domain'}
+                        {domain.domain_expires_at ? ` · Expires ${new Date(domain.domain_expires_at).toLocaleDateString()}` : ''}
+                      </p>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                      domain.status === 'ACTIVE'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : domain.status === 'FAILED'
+                          ? 'bg-red-50 text-red-700'
+                          : 'bg-amber-50 text-amber-700'
+                    }`}>
+                      {domain.status === 'ACTIVE' ? <CheckCircle2 size={11} aria-hidden="true" /> : <Clock size={11} aria-hidden="true" />}
+                      {domain.status === 'ACTIVE'
+                        ? 'Active'
+                        : domain.status === 'FAILED'
+                          ? 'Setup failed'
+                          : waitingForRegistration
+                            ? 'Payment / registration pending'
+                            : 'DNS setup required'}
+                    </span>
+                  </div>
+                  {isPending && waitingForRegistration ? (
+                    <p className="text-xs leading-5 text-slate-500">
+                      Your payment is being confirmed and the registrar is registering this domain. Refresh this page to see the DNS setup records once registration completes.
+                    </p>
+                  ) : null}
+                  {isPending && !waitingForRegistration ? (
+                    <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3">
+                      <p className="mb-2 text-xs font-semibold text-amber-900">Add these DNS records at your domain provider:</p>
+                      <div className="space-y-2">
+                        {dnsRecords.map((record) => (
+                          <div key={`${domain.id}-${record.host}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                            <span className="w-12 font-bold text-slate-600">{record.type}</span>
+                            <span className="font-mono text-slate-600">{record.host}</span>
+                            <span className="min-w-0 flex-1 break-all font-mono text-slate-700">{record.pointsTo}</span>
+                            <button type="button" onClick={() => copy(record.pointsTo, `${domain.id}-${record.host}`)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-600 hover:bg-slate-50">
+                              <Copy size={11} aria-hidden="true" />
+                              {copied === `${domain.id}-${record.host}` ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{domainInfo?.dns?.note || DNS_HELPER_NOTE}</p>
+                    </div>
+                  ) : null}
+                  {isPending && !waitingForRegistration ? (
+                    <button type="button" onClick={() => verifyDomain(domain.domain_name)}
+                      disabled={Boolean(checkingDomain)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50">
+                      {checkingDomain === domain.domain_name
+                        ? <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                        : <RefreshCw size={13} aria-hidden="true" />}
+                      Check DNS and SSL
+                    </button>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="px-5 py-6 text-sm text-slate-500">No custom domains yet. Connect one below or search for a new domain to buy.</p>
+        )}
+      </Card>
+
       <div className="flex gap-1 rounded-xl border border-slate-200 bg-mist/60 p-1">
         <button type="button" onClick={() => setActiveTab('connect')}
           className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${activeTab === 'connect' ? 'bg-white text-charcoal shadow-card' : 'text-slate-500 hover:text-charcoal'}`}>
@@ -596,8 +748,8 @@ export default function DomainManager({ subdomain, storeId = null }) {
           <ShoppingCart size={15} aria-hidden="true" /> Buy New Domain
         </button>
       </div>
-      {activeTab === 'connect' && <ConnectExistingTab storeId={resolvedStoreId} />}
-      {activeTab === 'buy' && <BuyNewDomainTab storeId={resolvedStoreId} />}
+      {activeTab === 'connect' && <ConnectExistingTab storeId={resolvedStoreId} onDomainChange={refreshDomains} />}
+      {activeTab === 'buy' && <BuyNewDomainTab storeId={resolvedStoreId} onDomainChange={refreshDomains} />}
     </div>
   );
 }

@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  providerPriceToGhs, resolveDomainPrice, roundTo5Ghs, tldOf,
+  parseDomainSearchInput, providerPriceToGhs, resolveDomainPrice, roundTo5Ghs, tldOf,
 } from '../services/domainPricing.js';
 import { CURATED_TLDS, EXTENDED_TLDS, buildDomainPricingRows } from '../db/domainCatalog.js';
 
@@ -90,6 +90,19 @@ console.log('\nDiDwa domain pricing -> services/domainPricing.js\n');
   log('a bare name has no TLD', tldOf('kwame') === '');
   log('an empty name has no TLD', tldOf('') === '');
   log('null has no TLD', tldOf(null) === '');
+}
+
+/* ---------- Domain search accepts names and exact domains ---------- */
+{
+  log('a bare search name leaves the extension open',
+    JSON.stringify(parseDomainSearchInput('Kwame')) === JSON.stringify({ name: 'kwame', extension: null }));
+  log('a full domain searches only its requested extension',
+    JSON.stringify(parseDomainSearchInput('MyBrand.com')) === JSON.stringify({ name: 'mybrand', extension: 'com' }));
+  log('a URL is reduced to its hostname before parsing',
+    JSON.stringify(parseDomainSearchInput('https://www.MyBrand.com/path')) === JSON.stringify({ name: 'mybrand', extension: 'com' }));
+  let invalidDomainRejected = false;
+  try { parseDomainSearchInput('-invalid.com'); } catch (err) { invalidDomainRejected = err.status === 400; }
+  log('malformed full domains are rejected as client errors', invalidDomainRejected);
 }
 
 /* ---------- The catalogue ---------- */
@@ -209,8 +222,14 @@ console.log('\nDiDwa domain pricing -> services/domainPricing.js\n');
   log('failed included-domain setup can be retried from the domain manager',
     /canRetry: Boolean\(eligible && remaining > 0 && domain\.status === 'FAILED'\)/.test(routes)
     && /domain\.canRetry/.test(ui));
-  log('paid domain activation attaches the domain and updates status atomically',
-    /async function activatePurchasedDomain[\s\S]{0,180}return withTransaction/.test(routes));
+  log('paid registration stays pending until DNS verification',
+    /SET status = 'PENDING_DNS',\s+ssl_status = 'pending'/.test(routes)
+    && /if \(owned\.rows\[0\]\.status === 'ACTIVE'\)/.test(routes));
+  const claim = routes.slice(routes.indexOf("router.post('/included/claim'"), routes.indexOf("router.post('/included/renew'"));
+  log('included registration also stays pending until DNS verification',
+    /SET status = 'PENDING_DNS', ssl_status = 'pending'/.test(claim));
+  log('included registration does not attach an unverified hostname',
+    !/UPDATE stores SET custom_domain/.test(claim));
   log('the seller can claim and renew through the domain manager',
     /included\/claim/.test(ui) && /included\/renew/.test(ui));
   log('the Scale plan advertises the annual custom domain benefit',

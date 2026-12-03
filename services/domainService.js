@@ -8,7 +8,7 @@
  */
 import axios from 'axios';
 import {
-  loadPricingCatalog, providerPriceToGhs, resolveDomainPrice, tldOf,
+  loadPricingCatalog, parseDomainSearchInput, providerPriceToGhs, resolveDomainPrice, tldOf,
 } from './domainPricing.js';
 import { verifyHubtelTransaction } from './hubtelService.js';
 
@@ -436,8 +436,8 @@ export async function verifyDomainStatus(domainName) {
  * ========================================================================= */
 
 export async function searchDomains(query) {
-  const cleanQuery = String(query || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '');
-  if (!cleanQuery || cleanQuery.length < 2) {
+  const parsed = parseDomainSearchInput(query);
+  if (!parsed.name || parsed.name.length < 2) {
     throw new Error('Enter at least 2 characters to search.');
   }
 
@@ -447,7 +447,11 @@ export async function searchDomains(query) {
   const catalog = await loadPricingCatalog();
   const legacyFallback = [{ tld: 'com', is_enabled: true, is_curated: true }];
   const offered = catalog.catalogued ? catalog.tlds : legacyFallback;
-  const extensions = offered.map((entry) => entry.tld);
+  if (parsed.extension && !offered.some((entry) => entry.tld === parsed.extension)) {
+    throw Object.assign(new Error('That domain extension is not currently offered.'), { status: 400 });
+  }
+  const extensions = parsed.extension ? [parsed.extension] : offered.map((entry) => entry.tld);
+  const cleanQuery = parsed.name;
   const markupPct = catalog.defaultMarkupPct ?? ((LEGACY_DOMAIN_MARGIN - 1) * 100);
 
   if (!openproviderConfigured) {

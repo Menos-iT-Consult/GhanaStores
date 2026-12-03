@@ -39,6 +39,7 @@ const service = read('services/domainService.js');
 const routes = read('routes/domainRoutes.js');
 const env = read('.env.example');
 const add = routes.slice(routes.indexOf("router.post('/add'"), routes.indexOf("router.get('/verify-status'"));
+const verify = routes.slice(routes.indexOf("router.get('/verify-status'"), routes.indexOf("router.get('/list'"));
 const fn = service.slice(service.indexOf('export async function provisionCustomDomain'));
 
 console.log('\nDiDwa BYOD provisioning -> services/domainService.js + routes/domainRoutes.js\n');
@@ -107,12 +108,24 @@ console.log('\nDiDwa BYOD provisioning -> services/domainService.js + routes/dom
   log('the upsert cannot steal a row from another store', /WHERE store_domains\.store_id = EXCLUDED\.store_id/.test(add));
   log('the domain is stored PENDING_DNS, never ACTIVE', !/status: 'ACTIVE'/.test(add) && /'PENDING_DNS'/.test(add));
   log('the domain is not attached to the store on add', !/UPDATE stores SET custom_domain/.test(add));
-  log('attachment still happens only in /verify', /UPDATE stores SET custom_domain = \$2/.test(routes));
+  log('attachment still happens only after verification', /UPDATE stores SET custom_domain = \$2/.test(routes));
   log('dry-run mode is reported to the caller', /dryRun: provisioned\.dryRun \|\| false/.test(add));
   log('the next step is spelled out for the merchant', /nextStep:/.test(add));
 }
 
-/* ---------- 6. Environment contract ---------- */
+/* ---------- 6. Verification is scoped to the signed-in seller ---------- */
+{
+  log('verification requires a seller session', /router\.get\('\/verify-status', requireSeller/.test(verify));
+  log('verification checks the requested domain belongs to this seller',
+    /WHERE store_id = \$1 AND LOWER\(domain_name\) = LOWER\(\$2\)/.test(verify)
+    && /if \(!ownedDomain\.rows\[0\]\)/.test(verify));
+  log('ownership is confirmed before calling the provider', verify.indexOf('ownedDomain.rows[0]')
+    < verify.indexOf('domainService.verifyDomainStatus(domainName)'));
+  log('verification will not attach a domain already owned by another store',
+    /This domain is already connected to another store\./.test(verify));
+}
+
+/* ---------- 7. Environment contract ---------- */
 {
   for (const key of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ZONE_ID', 'VERCEL_AUTH_TOKEN', 'VERCEL_PROJECT_ID', 'VERCEL_TEAM_ID']) {
     log(`.env.example declares ${key}`, new RegExp(`^${key}=`, 'm').test(env));
