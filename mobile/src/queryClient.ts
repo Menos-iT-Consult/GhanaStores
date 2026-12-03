@@ -1,7 +1,10 @@
-import { QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
 
 const QUERY_CACHE_KEY = 'didwa.query-cache.v1';
+const hasUsableConnection = (state: { isConnected: boolean | null; isInternetReachable: boolean | null }) =>
+  Boolean(state.isConnected) && state.isInternetReachable !== false;
 
 /**
  * Global React Query client. Short stale time keeps the dashboard feeling live;
@@ -13,12 +16,18 @@ export const queryClient = new QueryClient({
       staleTime: 15_000,
       retry: 1,
       refetchOnWindowFocus: false,
+      networkMode: 'always',
     },
     mutations: {
       retry: 0,
+      networkMode: 'always',
     },
   },
 });
+
+onlineManager.setEventListener((setOnline) =>
+  NetInfo.addEventListener((state) => setOnline(hasUsableConnection(state))),
+);
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 

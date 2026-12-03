@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Snackbar, Text, ActivityIndicator as PaperActivityIndicator, useTheme } from 'react-native-paper';
+import { Snackbar, Text, useTheme } from 'react-native-paper';
+import { ScrollingLoader } from '@/components/ScrollingLoader';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -298,7 +299,7 @@ export default function LoginScreen() {
                       <Animated.View style={buttonAnim}>
                         {busy || redirecting ? (
                           <View style={styles.buttonProgress}>
-                            <PaperActivityIndicator color={colors.onPrimary} size="small" />
+                            <ScrollingLoader size={6} color={colors.onPrimary} label="Signing in" />
                             {redirecting ? (
                               <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Opening your store…</Text>
                             ) : null}
@@ -356,7 +357,7 @@ export default function LoginScreen() {
                       <Animated.View style={buttonAnim}>
                         {busy || redirecting ? (
                           <View style={styles.buttonProgress}>
-                            <PaperActivityIndicator color={colors.onPrimary} size="small" />
+                            <ScrollingLoader size={6} color={colors.onPrimary} label="Verifying code" />
                             {redirecting ? (
                               <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Opening your store…</Text>
                             ) : null}

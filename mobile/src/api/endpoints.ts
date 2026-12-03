@@ -23,6 +23,7 @@ import type {
   Product,
   ProductUpsertPayload,
   ProductUpsertResult,
+  QueuedOfflineMutation,
   StoreProfile,
   TopProductsPayload,
 } from '@/types';
@@ -80,18 +81,18 @@ export function getProducts() {
 
 export function toggleProductStock(id: string, isActive: boolean) {
   return api
-    .patch<{ product: { id: string; name: string; isActive: boolean } }>(`/api/mobile/v1/products/${id}/stock`, {
+    .patch<{ product: { id: string; name: string; isActive: boolean } } | QueuedOfflineMutation>(`/api/mobile/v1/products/${id}/stock`, {
       is_active: isActive,
     })
-    .then((r) => r.data.product);
+    .then((r) => 'queued' in r.data ? r.data : r.data.product);
 }
 
 export function updateProductPrice(id: string, price: number) {
   return api
-    .patch<{ product: { id: string; name: string; price: number } }>(`/api/mobile/v1/products/${id}/price`, {
+    .patch<{ product: { id: string; name: string; price: number } } | QueuedOfflineMutation>(`/api/mobile/v1/products/${id}/price`, {
       price,
     })
-    .then((r) => r.data.product);
+    .then((r) => 'queued' in r.data ? r.data : r.data.product);
 }
 
 /* ---------------------------- Payment settings --------------------------- */
@@ -233,7 +234,7 @@ export function updateProduct(id: string, payload: ProductUpsertPayload) {
 /** Adjust a variant's stock (delta +/- or absolute quantity). */
 export function adjustVariantStock(variantId: string, body: { delta?: number; quantity?: number }) {
   return api
-    .patch<{ message: string; variant: { id: string; stockQuantity: number } }>(
+    .patch<{ message: string; variant: { id: string; stockQuantity: number } } | QueuedOfflineMutation>(
       `/api/mobile/v1/variants/${variantId}/stock`,
       body,
     )
@@ -294,7 +295,7 @@ export function saveStoreProfile(profile: Pick<
   StoreProfile,
   'name' | 'publicEmail' | 'publicPhone' | 'whatsappNumber' | 'description' | 'address'
 >) {
-  return api.patch<StoreProfile>('/api/site-settings/profile', profile).then((r) => r.data);
+  return api.patch<StoreProfile | QueuedOfflineMutation>('/api/site-settings/profile', profile).then((r) => r.data);
 }
 
 export function requestAccountContactChange(type: 'email' | 'phone', value: string, currentPassword: string) {

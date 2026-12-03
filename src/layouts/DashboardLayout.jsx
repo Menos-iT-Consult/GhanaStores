@@ -23,8 +23,9 @@
  * STRICT RULE: pure SVG / Lucide React icons ONLY — zero emojis everywhere.
  */
 import { useEffect, useState } from 'react';
-import { Menu, Loader2, Check } from 'lucide-react';
+import { Menu, Check } from 'lucide-react';
 import { IconStore } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import { navigate, usePathname } from '../router.js';
 import { getCachedStore, uploadApi } from '../api.js';
 import { usePlatformPublicSettings } from '../lib/platformPublicSettings.js';
@@ -206,7 +207,7 @@ export default function DashboardLayout({ children }) {
               aria-live="polite"
             >
               {isPublishing ? (
-                <Loader2 size={13} className="animate-spin" />
+                <ScrollingLoader size={6} aria-hidden="true" />
               ) : publishSuccess ? (
                 <Check size={13} />
               ) : null}

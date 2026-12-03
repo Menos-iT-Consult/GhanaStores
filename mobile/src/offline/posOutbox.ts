@@ -27,6 +27,7 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 let cache: PosOutboxEntry[] | null = null;
 let flushInFlight: Promise<{ synced: number; failed: number }> | null = null;
+let syncing = false;
 
 function notify() {
   listeners.forEach((l) => {
@@ -44,16 +45,32 @@ export function subscribeOutbox(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-async function readOutbox(): Promise<PosOutboxEntry[]> {
-  if (cache) return cache;
+export function isOutboxSyncing(): boolean {
+  return syncing;
+}
+
+async function readOutbox(ownerStoreId: string): Promise<PosOutboxEntry[]> {
+  if (cache) return cache.filter((entry) => entry.ownerStoreId === ownerStoreId);
   try {
     const raw = await AsyncStorage.getItem(OUTBOX_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    cache = Array.isArray(parsed) ? parsed : [];
+    cache = Array.isArray(parsed)
+      ? parsed
+          .filter((entry) => entry && typeof entry.saleId === 'string')
+          .map((entry) => ({
+            ...entry,
+            // Older outbox records were not store-scoped. Preserve them for the
+            // currently signed-in merchant; server authorization still applies.
+            ownerStoreId: typeof entry.ownerStoreId === 'string' ? entry.ownerStoreId : ownerStoreId,
+          }))
+      : [];
+    if (JSON.stringify(parsed) !== JSON.stringify(cache)) {
+      await AsyncStorage.setItem(OUTBOX_KEY, JSON.stringify(cache));
+    }
   } catch {
     cache = [];
   }
-  return cache;
+  return cache.filter((entry) => entry.ownerStoreId === ownerStoreId);
 }
 
 async function writeOutbox(entries: PosOutboxEntry[]): Promise<void> {
@@ -63,8 +80,8 @@ async function writeOutbox(entries: PosOutboxEntry[]): Promise<void> {
 }
 
 /** Current snapshot of the queue (pending + failed, oldest first). */
-export function getOutbox(): Promise<PosOutboxEntry[]> {
-  return readOutbox();
+export function getOutbox(ownerStoreId: string): Promise<PosOutboxEntry[]> {
+  return readOutbox(ownerStoreId);
 }
 
 export function countByStatus(entries: PosOutboxEntry[], status: 'pending' | 'failed'): number {
@@ -75,30 +92,40 @@ export function countByStatus(entries: PosOutboxEntry[], status: 'pending' | 'fa
  * Queue (or re-queue) a sale. `payload` excludes saleId — this function owns
  * the idempotency key so the same cart can never be sent with two ids.
  */
-export async function enqueueSale(payload: Omit<PosSalePayload, 'saleId'>): Promise<PosOutboxEntry> {
+export async function enqueueSale(
+  payload: Omit<PosSalePayload, 'saleId'>,
+  ownerStoreId: string,
+  saleId = Crypto.randomUUID(),
+): Promise<PosOutboxEntry> {
+  if (!ownerStoreId) throw new Error('Sign in before saving a POS sale.');
   const entry: PosOutboxEntry = {
-    saleId: Crypto.randomUUID(),
+    saleId,
+    ownerStoreId,
     createdAt: new Date().toISOString(),
     payload,
     status: 'pending',
   };
-  const entries = await readOutbox();
-  await writeOutbox([...entries, entry]);
+  const allEntries = cache ?? await loadAllOutbox(ownerStoreId);
+  await writeOutbox([...allEntries, entry]);
   return entry;
 }
 
 /** Move a failed entry back into the pending queue (merchant pressed retry). */
-export async function retryEntry(saleId: string): Promise<void> {
-  const entries = await readOutbox();
+export async function retryEntry(saleId: string, ownerStoreId: string): Promise<void> {
+  await readOutbox(ownerStoreId);
+  const entries = cache ?? [];
   await writeOutbox(
-    entries.map((e) => (e.saleId === saleId ? { ...e, status: 'pending' as const, error: undefined } : e)),
+    entries.map((e) => (e.saleId === saleId && e.ownerStoreId === ownerStoreId
+      ? { ...e, status: 'pending' as const, error: undefined }
+      : e)),
   );
 }
 
 /** Drop an entry entirely (merchant pressed discard). */
-export async function discardEntry(saleId: string): Promise<void> {
-  const entries = await readOutbox();
-  await writeOutbox(entries.filter((e) => e.saleId !== saleId));
+export async function discardEntry(saleId: string, ownerStoreId: string): Promise<void> {
+  await readOutbox(ownerStoreId);
+  const entries = cache ?? [];
+  await writeOutbox(entries.filter((e) => e.saleId !== saleId || e.ownerStoreId !== ownerStoreId));
 }
 
 /** Terminal = the server permanently rejected the sale; retrying is pointless. */
@@ -116,48 +143,58 @@ function errorMessage(err: unknown): string {
  * Flush pending entries FIFO. Safe to call concurrently — overlapping calls
  * share one in-flight flush. Returns how many entries synced vs failed.
  */
-export function flushOutbox(): Promise<{ synced: number; failed: number }> {
+export function flushOutbox(ownerStoreId: string): Promise<{ synced: number; failed: number }> {
   if (flushInFlight) return flushInFlight;
+  syncing = true;
+  notify();
   flushInFlight = (async () => {
     let synced = 0;
     let failed = 0;
-    const entries = await readOutbox();
+    await readOutbox(ownerStoreId);
+    const entries = (cache ?? []).filter((entry) => entry.ownerStoreId === ownerStoreId);
     for (const entry of entries) {
       if (entry.status !== 'pending') continue;
       try {
         await endpoints.createPosSale({ saleId: entry.saleId, ...entry.payload });
         synced += 1;
-        await removeEntry(entry.saleId);
+        await removeEntry(entry.saleId, ownerStoreId);
       } catch (err) {
         if (isTerminalError(err)) {
           failed += 1;
-          await markFailed(entry.saleId, errorMessage(err));
+          await markFailed(entry.saleId, ownerStoreId, errorMessage(err));
         }
         // Transient errors leave the entry pending for the next flush.
       }
     }
     return { synced, failed };
   })().finally(() => {
+    syncing = false;
+    notify();
     flushInFlight = null;
   });
   return flushInFlight;
 }
 
-async function removeEntry(saleId: string): Promise<void> {
-  const entries = await readOutbox();
-  await writeOutbox(entries.filter((e) => e.saleId !== saleId));
+async function removeEntry(saleId: string, ownerStoreId: string): Promise<void> {
+  await readOutbox(ownerStoreId);
+  const entries = cache ?? [];
+  await writeOutbox(entries.filter((e) => e.saleId !== saleId || e.ownerStoreId !== ownerStoreId));
 }
 
-async function markFailed(saleId: string, error: string): Promise<void> {
-  const entries = await readOutbox();
+async function markFailed(saleId: string, ownerStoreId: string, error: string): Promise<void> {
+  await readOutbox(ownerStoreId);
+  const entries = cache ?? [];
   await writeOutbox(
-    entries.map((e) => (e.saleId === saleId ? { ...e, status: 'failed' as const, error } : e)),
+    entries.map((e) => (e.saleId === saleId && e.ownerStoreId === ownerStoreId
+      ? { ...e, status: 'failed' as const, error }
+      : e)),
   );
 }
 
 /** Clear everything (used on sign-out so another seller never sees the queue). */
-export async function clearOutbox(): Promise<void> {
-  await writeOutbox([]);
+export async function clearOutbox(ownerStoreId: string): Promise<void> {
+  await readOutbox(ownerStoreId);
+  await writeOutbox((cache ?? []).filter((entry) => entry.ownerStoreId !== ownerStoreId));
 }
 
 let netStop: (() => void) | null = null;
@@ -166,16 +203,23 @@ let netStop: (() => void) | null = null;
  * Start the global connectivity listener: the moment the device comes back
  * online, pending sales flush. Idempotent — calling twice keeps one listener.
  */
-export function startOutboxAutoSync(): () => void {
+export function startOutboxAutoSync(ownerStoreId: string): () => void {
   if (netStop) return netStop;
   const unsub = NetInfo.addEventListener((state) => {
     const reachable = state.isConnected && state.isInternetReachable !== false;
-    if (reachable) flushOutbox().catch(() => undefined);
+    if (reachable) flushOutbox(ownerStoreId).catch((error) =>
+      console.error('[offline-pos] Could not sync saved sales:', error),
+    );
   });
   netStop = () => {
     unsub();
     netStop = null;
   };
   return netStop;
+}
+
+async function loadAllOutbox(ownerStoreId: string): Promise<PosOutboxEntry[]> {
+  await readOutbox(ownerStoreId);
+  return cache ?? [];
 }
 

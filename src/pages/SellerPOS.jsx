@@ -375,7 +375,7 @@ export default function SellerPOS() {
               </div>
               <button type="button" onClick={checkout} disabled={cart.length === 0 || busy}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-brand py-3 text-sm font-extrabold text-white transition hover:bg-emerald-700 disabled:opacity-40">
-                {busy ? <IconSpinner size={16} /> : <IconCheck size={16} />}
+                {busy ? <IconSpinner size={6} /> : <IconCheck size={16} />}
                 {busy ? 'Processing...' : `Charge ${ghs(total)}`}
               </button>
             </div>

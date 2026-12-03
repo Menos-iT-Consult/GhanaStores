@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
-  Bot, Check, Clipboard, LoaderCircle, Mail, MessageSquareText, Phone, Sparkles, X,
+  Bot, Check, Clipboard, Mail, MessageSquareText, Phone, Sparkles, X,
 } from 'lucide-react';
 import { api } from '../../api.js';
+import ScrollingLoader from '../ScrollingLoader.jsx';
 import {
   AI_ACTIONS,
   AI_SUPPORT_FALLBACK,
@@ -209,7 +210,7 @@ export default function DiDwaAiPanel() {
                   disabled={busy}
                   className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
                 >
-                  {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : <Sparkles size={16} />}
                   {selectedAction === '[INVENTORY_INSIGHTS]' ? 'Review inventory'
                     : selectedAction === '[SALES_SUMMARY]' ? 'Show sales summary' : 'Review orders'}
                 </button>
@@ -231,7 +232,7 @@ export default function DiDwaAiPanel() {
                   />
                   <p className="text-xs text-slate-500">Only the order details are extracted; verify the result before creating an order.</p>
                   <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-60">
-                    {busy ? <LoaderCircle size={16} className="animate-spin" /> : <MessageSquareText size={16} />}
+                    {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : <MessageSquareText size={16} />}
                     Parse order
                   </button>
                 </form>
@@ -256,7 +257,7 @@ export default function DiDwaAiPanel() {
                     </select>
                   ) : <p className="text-sm text-slate-500">No active products were found in your store.</p>}
                   <button type="submit" disabled={busy || productsLoading || !products.length} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-60">
-                    {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                    {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : <Sparkles size={16} />}
                     Generate copy
                   </button>
                 </form>
@@ -277,7 +278,7 @@ export default function DiDwaAiPanel() {
                   />
                   <p className="text-xs text-slate-500">Payouts go to your verified wallet and require DiDwa manual review.</p>
                   <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-60">
-                    {busy ? <LoaderCircle size={16} className="animate-spin" /> : null}
+                    {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : null}
                     Request payout
                   </button>
                 </form>

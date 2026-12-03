@@ -9,9 +9,10 @@ import {
 } from 'recharts';
 import { api, ghs } from '../api.js';
 import StatusBadge from '../components/UI/StatusBadge.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import {
   IconTrendUp, IconReceipt, IconWallet, IconTruck,
-  IconBox, IconUsers, IconSpinner, IconAlert,
+  IconBox, IconUsers, IconAlert,
 } from '../components/icons.jsx';
 
 function KpiCard({ icon: Icon, tone, label, value, sub }) {
@@ -47,7 +48,7 @@ export default function SellerAnalytics() {
   if (!data) {
     return (
       <div className="flex h-64 items-center justify-center text-slate-400">
-        <IconSpinner size={28} />
+        <ScrollingLoader size={20} label="Loading analytics" />
       </div>
     );
   }

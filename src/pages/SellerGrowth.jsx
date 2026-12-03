@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ghs } from '../api.js';
-import { IconAlert, IconSpinner, IconUsers } from '../components/icons.jsx';
+import { IconAlert, IconUsers } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 
 const SEGMENTS = [
   { id: 'all', label: 'All customers' },
@@ -133,7 +134,7 @@ export default function SellerGrowth() {
 
         {loading ? (
           <div className="flex h-48 items-center justify-center text-slate-400" aria-label="Loading customer growth insights">
-            <IconSpinner size={28} />
+            <ScrollingLoader size={20} label="Loading customer growth insights" />
           </div>
         ) : error ? null : data?.customers.length ? (
           <>

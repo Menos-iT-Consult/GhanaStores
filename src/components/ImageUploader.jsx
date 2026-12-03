@@ -11,8 +11,9 @@
  * photo costs the platform nothing in bandwidth.
  */
 import { useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ImagePlus, Trash2 } from 'lucide-react';
 import { putToSignedUrl, uploadApi } from '../api.js';
+import ScrollingLoader from './ScrollingLoader.jsx';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -98,7 +99,7 @@ export default function ImageUploader({
               htmlFor={`upload-${kind}-${productId || 'new'}`}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 ${busy ? 'pointer-events-none opacity-50' : ''}`}
             >
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+              {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : <ImagePlus size={14} />}
               {busy ? 'Uploading...' : value ? 'Replace' : label}
             </label>
 

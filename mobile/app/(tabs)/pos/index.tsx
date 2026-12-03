@@ -3,7 +3,6 @@ import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import {
   Appbar,
   Banner,
-  Button,
   Card,
   Chip,
   Dialog,
@@ -16,11 +15,13 @@ import {
   useTheme,
 } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
 import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Crypto from 'expo-crypto';
 import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
+import { LoadingButton as Button } from '@/components/LoadingButton';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
 import { loadCatalog, saveCatalog } from '@/offline/catalog';
 import { discardEntry, enqueueSale, retryEntry } from '@/offline/posOutbox';
@@ -67,8 +68,10 @@ export default function PosScreen() {
 
   // Seed the offline catalog from AsyncStorage, then let the server refresh it.
   useEffect(() => {
-    loadCatalog<Product>().then(setCached).catch(() => undefined);
-  }, []);
+    loadCatalog<Product>(sync.ownerStoreId).then(setCached).catch((error) =>
+      console.error('[offline-pos] Could not load the saved catalog:', error),
+    );
+  }, [sync.ownerStoreId]);
 
   // Debounce the loyalty lookup while the merchant types a phone number.
   useEffect(() => {
@@ -87,8 +90,12 @@ export default function PosScreen() {
   });
 
   useEffect(() => {
-    if (productsQuery.data) saveCatalog(productsQuery.data).catch(() => undefined);
-  }, [productsQuery.data]);
+    if (productsQuery.data) {
+      saveCatalog(productsQuery.data, sync.ownerStoreId).catch((error) =>
+        console.error('[offline-pos] Could not save the catalog cache:', error),
+      );
+    }
+  }, [productsQuery.data, sync.ownerStoreId]);
 
   const loyalty = useQuery({
     queryKey: ['pos-loyalty', lookupPhone],
@@ -169,15 +176,25 @@ export default function PosScreen() {
           ? { redeemPoints: loyaltyProfile.customer.loyalty_points }
           : {}),
       };
-      if (sync.online) {
-        // Online: charge now; the UUID is the replay-safe idempotency key.
-        return {
-          mode: 'live' as const,
-          result: await endpoints.createPosSale({ saleId: Crypto.randomUUID(), ...payload }),
-        };
+      if (sync.online !== false) {
+        // The same idempotency key protects the sale if the request times out
+        // after the server records it and the app has to retry offline.
+        const saleId = Crypto.randomUUID();
+        try {
+          return {
+            mode: 'live' as const,
+            result: await endpoints.createPosSale({ saleId, ...payload }),
+          };
+        } catch (error) {
+          if (!(error instanceof AxiosError)) throw error;
+          const status = error.response?.status;
+          if (status && status < 500 && status !== 429) throw error;
+          await enqueueSale(payload, sync.ownerStoreId, saleId);
+          return { mode: 'queued' as const };
+        }
       }
       // Offline: persist to the outbox; auto-sync flushes it on reconnect.
-      await enqueueSale(payload);
+      await enqueueSale(payload, sync.ownerStoreId);
       return { mode: 'queued' as const };
     },
     onSuccess: (out) => {
@@ -290,8 +307,8 @@ export default function PosScreen() {
                 </View>
                 {e.status === 'failed' ? (
                   <>
-                    <Button compact mode="outlined" onPress={() => retryEntry(e.saleId)}>Retry</Button>
-                    <Button compact mode="text" textColor={colors.error} onPress={() => discardEntry(e.saleId)}>Drop</Button>
+                    <Button compact mode="outlined" onPress={() => retryEntry(e.saleId, sync.ownerStoreId)}>Retry</Button>
+                    <Button compact mode="text" textColor={colors.error} onPress={() => discardEntry(e.saleId, sync.ownerStoreId)}>Drop</Button>
                   </>
                 ) : null}
               </View>

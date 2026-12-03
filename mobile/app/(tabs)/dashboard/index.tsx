@@ -81,7 +81,7 @@ export default function DashboardScreen() {
       .catch(() => undefined);
   }, [data, store?.name]);
 
-  if (isLoading) {
+  if (isLoading && !data) {
     return (
       <View style={[styles.root, { backgroundColor: g.slate }]}>
         <ScrollView contentContainerStyle={styles.content} scrollEnabled={false}>
@@ -92,7 +92,7 @@ export default function DashboardScreen() {
     );
   }
 
-  if (isError || !data) {
+  if (!data) {
     return (
       <View style={[styles.root, { backgroundColor: g.slate }]}>
         <ErrorState message={apiErrorMessage(error)} onRetry={refetch} />

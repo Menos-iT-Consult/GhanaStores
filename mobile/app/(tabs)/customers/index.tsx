@@ -62,9 +62,9 @@ export default function CustomersScreen() {
         />
       </View>
 
-      {isLoading ? (
+      {isLoading && !data ? (
         <LoadingState label="Loading customers…" />
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState message={apiErrorMessage(error)} onRetry={refetch} />
       ) : customers.length === 0 ? (
         <EmptyState

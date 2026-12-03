@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { navigate } from '../router.js';
 import { IconCheck, IconAlert } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import { templateToCustomizerTokens, mergeThemeConfig, normalizeCustomThemeConfig } from '../theme/config.js';
 import { themeGridState } from '../theme/catalogState.js';
 import { ThemeThumb, ThemePreview } from '../theme/preview.jsx';
@@ -96,7 +97,7 @@ function ThemeCard({ theme, isActive, isApplying, onApply, onPreview, onCustomiz
               disabled={!isActive && isApplying}
               className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              {isApplying ? <LayoutGrid size={14} className="animate-spin" /> : isActive ? <Palette size={14} /> : <IconCheck size={14} />}
+              {isApplying ? <ScrollingLoader size={6} aria-hidden="true" /> : isActive ? <Palette size={14} /> : <IconCheck size={14} />}
               {isApplying ? 'Applying' : isActive ? 'Customize' : 'Apply Theme'}
             </button>
           </div>
@@ -150,7 +151,7 @@ function ThemeCard({ theme, isActive, isApplying, onApply, onPreview, onCustomiz
               disabled={!isActive && isApplying}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              {isApplying ? <LayoutGrid size={14} className="animate-spin" /> : isActive ? <Palette size={14} /> : <IconCheck size={14} />}
+              {isApplying ? <ScrollingLoader size={6} aria-hidden="true" /> : isActive ? <Palette size={14} /> : <IconCheck size={14} />}
               {isApplying ? 'Applying' : isActive ? 'Customize this theme' : 'Apply this theme'}
             </button>
             <button
@@ -394,7 +395,7 @@ export default function SellerThemeMarketplace() {
       {/* Template grid - active theme first */}
       {gridState === 'loading' ? (
         <div className="flex h-64 items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white text-slate-400">
-          <LayoutGrid size={22} className="animate-pulse" />
+          <ScrollingLoader size={18} label="Loading the theme catalog" />
           <span className="text-sm font-medium">Loading the catalog...</span>
         </div>
       ) : gridState === 'error' ? (

@@ -9,9 +9,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  */
 const CATALOG_KEY = 'didwa.catalog.v1';
 
-export async function loadCatalog<T>(): Promise<T[]> {
+export async function loadCatalog<T>(ownerStoreId: string): Promise<T[]> {
+  if (!ownerStoreId) return [];
   try {
-    const raw = await AsyncStorage.getItem(CATALOG_KEY);
+    const raw = await AsyncStorage.getItem(`${CATALOG_KEY}.${ownerStoreId}`);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as T[]) : [];
   } catch {
@@ -19,9 +20,10 @@ export async function loadCatalog<T>(): Promise<T[]> {
   }
 }
 
-export async function saveCatalog<T>(products: T[]): Promise<void> {
+export async function saveCatalog<T>(products: T[], ownerStoreId: string): Promise<void> {
+  if (!ownerStoreId) return;
   try {
-    await AsyncStorage.setItem(CATALOG_KEY, JSON.stringify(products));
+    await AsyncStorage.setItem(`${CATALOG_KEY}.${ownerStoreId}`, JSON.stringify(products));
   } catch {
     /* cache is best-effort: a full disk must never break the POS */
   }

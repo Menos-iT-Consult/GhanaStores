@@ -11,8 +11,9 @@
  * the server then refuses, with no explanation of which of the two was wrong.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, AlertCircle } from 'lucide-react';
+import { Check, AlertCircle } from 'lucide-react';
 import { normalizeSubdomain, subdomainProblem, SUBDOMAIN_MESSAGES } from '../../services/subdomainSlug.js';
+import ScrollingLoader from './ScrollingLoader.jsx';
 
 /* Long enough to survive typing a word, short enough that the tick feels live. */
 const DEBOUNCE_MS = 400;
@@ -105,7 +106,7 @@ export default function SubdomainField({
           {suffix}
         </span>
         <span className="flex w-9 items-center justify-center" aria-hidden="true">
-          {status === 'checking' && <Loader2 size={16} className="animate-spin text-slate-400" />}
+          {status === 'checking' && <ScrollingLoader size={6} className="text-slate-400" aria-hidden="true" />}
           {status === 'ok' && <Check size={16} className="text-emerald-600" />}
           {status === 'error' && <AlertCircle size={16} className="text-red-500" />}
         </span>

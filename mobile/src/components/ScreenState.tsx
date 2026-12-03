@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Button, Text, useTheme } from 'react-native-paper';
 import Animated, {
   useAnimatedStyle,
@@ -7,6 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { ScrollingLoader } from '@/components/ScrollingLoader';
 
 function StateContainer({ children }: { children: React.ReactNode }) {
   const reduceMotion = useReducedMotion();
@@ -32,7 +33,7 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   const { colors } = useTheme();
   return (
     <StateContainer>
-      <ActivityIndicator size="large" color={colors.primary} />
+      <ScrollingLoader size={18} color={colors.primary} label={label} />
       <Text style={[styles.text, { color: colors.onSurfaceVariant }]}>{label}</Text>
     </StateContainer>
   );

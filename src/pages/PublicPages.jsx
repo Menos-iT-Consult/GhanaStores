@@ -572,7 +572,7 @@ export function ContactPage({ authed = false }) {
                 <textarea required rows={4} name="message" value={form.message} onChange={setField('message')} placeholder="Tell us what you need..." className={`${inputCls} resize-none`} />
               </label>
               <button type="submit" disabled={sending} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:from-blue-700 hover:to-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-60">
-                {sending ? <IconSpinner size={15} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
+                {sending ? <IconSpinner size={6} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
                 {sending ? 'Sending...' : 'Send message'}
               </button>
             </form>

@@ -10,6 +10,7 @@ import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
 import { StatusBadge } from '@/components/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
+import { LoadingButton } from '@/components/LoadingButton';
 import { formatGhs } from '@/theme';
 import type { OrderStatus } from '@/types';
 
@@ -97,8 +98,8 @@ export default function OrderDetailScreen() {
   const items = data?.items ?? [];
   const msisdn = useMemo(() => toMsisdn(order?.customer?.phone || ''), [order?.customer?.phone]);
 
-  if (isLoading) return <LoadingState label="Loading order…" />;
-  if (isError) return <ErrorState message={apiErrorMessage(error)} />;
+  if (isLoading && !data) return <LoadingState label="Loading order…" />;
+  if (isError && !data) return <ErrorState message={apiErrorMessage(error)} />;
   if (!order) return <EmptyState title="Order not found" />;
 
   const actions = nextActions(order.status);
@@ -125,7 +126,7 @@ export default function OrderDetailScreen() {
             <Text variant="bodySmall" style={[styles.muted, { color: colors.onSurfaceVariant }]}>
               {order.paymentMethod} · placed {new Date(order.createdAt).toLocaleString()}
             </Text>
-            <Button
+            <LoadingButton
               mode="contained-tonal"
               icon="file-pdf-box"
               loading={sharing}
@@ -134,7 +135,7 @@ export default function OrderDetailScreen() {
               style={styles.receiptBtn}
             >
               Share receipt (PDF)
-            </Button>
+            </LoadingButton>
           </View>
         </Card>
 
@@ -202,9 +203,9 @@ export default function OrderDetailScreen() {
                 visible={menuOpen}
                 onDismiss={() => setMenuOpen(false)}
                 anchor={
-                  <Button mode="outlined" icon="swap-vertical" onPress={() => setMenuOpen(true)} loading={statusMutation.isPending}>
+                  <LoadingButton mode="outlined" icon="swap-vertical" onPress={() => setMenuOpen(true)} loading={statusMutation.isPending}>
                     Change status
-                  </Button>
+                  </LoadingButton>
                 }
               >
                 {actions.map((a) => (

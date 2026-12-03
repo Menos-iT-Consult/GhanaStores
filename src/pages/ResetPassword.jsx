@@ -110,7 +110,7 @@ export default function ResetPassword() {
                 type="submit" disabled={busy}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:from-blue-700 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {busy ? <IconSpinner size={18} /> : <KeyRound size={16} aria-hidden="true" />}
+                {busy ? <IconSpinner size={6} /> : <KeyRound size={16} aria-hidden="true" />}
                 Reset password
               </button>
             </form>

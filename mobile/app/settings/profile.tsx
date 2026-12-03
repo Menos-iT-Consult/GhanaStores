@@ -3,7 +3,7 @@ import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { Appbar, Button, Card, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
+import { Appbar, Card, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeBack } from '@/lib/useSafeBack';
 import { useAuth } from '@/auth/AuthProvider';
@@ -11,6 +11,8 @@ import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
 import { ErrorState, LoadingState } from '@/components/ScreenState';
 import { PasswordTextInput } from '@/components/PasswordTextInput';
+import type { StoreProfile } from '@/types';
+import { LoadingButton as Button } from '@/components/LoadingButton';
 
 export default function StoreProfileScreen() {
   const goBack = useSafeBack('/settings');
@@ -41,17 +43,29 @@ export default function StoreProfileScreen() {
   }, [profile.data]);
 
   const saveProfile = useMutation({
-    mutationFn: () => endpoints.saveStoreProfile({
-      name: name.trim(),
-      publicEmail: publicEmail.trim(),
-      publicPhone: publicPhone.trim(),
-      whatsappNumber: whatsappNumber.trim(),
-      description: description.trim(),
-      address: address.trim(),
-    }),
-    onSuccess: async (data) => {
-      await updateStoreName(data.name);
-      setName(data.name);
+    mutationFn: async () => {
+      const payload = {
+        name: name.trim(),
+        publicEmail: publicEmail.trim(),
+        publicPhone: publicPhone.trim(),
+        whatsappNumber: whatsappNumber.trim(),
+        description: description.trim(),
+        address: address.trim(),
+      };
+      return { payload, result: await endpoints.saveStoreProfile(payload) };
+    },
+    onSuccess: async ({ payload, result }) => {
+      if ('queued' in result) {
+        qc.setQueryData<StoreProfile>(['store-profile'], (current) =>
+          current ? { ...current, ...payload } : current,
+        );
+        await updateStoreName(payload.name);
+        setSnack(result.message);
+        return;
+      }
+      qc.setQueryData(['store-profile'], result);
+      await updateStoreName(result.name);
+      setName(result.name);
       setSnack('Store profile saved.');
       await qc.invalidateQueries({ queryKey: ['store-profile'] });
     },
@@ -104,8 +118,8 @@ export default function StoreProfileScreen() {
     }
   };
 
-  if (profile.isLoading) return <LoadingState label="Loading store profile…" />;
-  if (profile.isError || !profile.data) {
+  if (profile.isLoading && !profile.data) return <LoadingState label="Loading store profile…" />;
+  if (!profile.data) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         <Appbar.Header mode="small" style={{ backgroundColor: colors.background }}>

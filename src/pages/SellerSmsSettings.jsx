@@ -24,6 +24,7 @@ import { api } from '../api.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import { AlertTriangle, CheckCircle2, Info, MessageSquare, Lock, PhoneCall } from 'lucide-react';
 import { IconSpinner } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 
 const CHANNELS = [
   { id: 'PLATFORM', label: 'DiDwa platform sender', hint: 'No keys needed. Uses the DiDwa account and sender ID.' },
@@ -320,7 +321,7 @@ function BuySegments({ onPurchased }) {
           disabled={!canBuy || busy}
           className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? <IconSpinner size={14} /> : null}
+          {busy ? <IconSpinner size={6} /> : null}
           {busy ? 'Waiting for approval' : `Buy${total > 0 ? ` · GHS ${total.toFixed(2)}` : ''}`}
         </button>
         {msg && <p className="text-xs font-semibold text-emerald-700">{msg}</p>}
@@ -418,7 +419,7 @@ export default function SellerSmsSettings() {
   }
 
   if (loading) {
-    return <div className="flex min-h-[40vh] items-center justify-center text-slate-400"><IconSpinner className="mr-2" />Loading SMS settings...</div>;
+    return <div className="flex min-h-[40vh] items-center justify-center text-slate-400"><ScrollingLoader className="mr-2" size={18} label="Loading SMS settings" /></div>;
   }
 
   return (
@@ -549,7 +550,7 @@ export default function SellerSmsSettings() {
               disabled={testing || saving}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
             >
-              {testing ? <IconSpinner size={14} /> : null}
+              {testing ? <IconSpinner size={6} /> : null}
               Test connection
             </button>
             {test && (
@@ -568,7 +569,7 @@ export default function SellerSmsSettings() {
           disabled={saving || testing}
           className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {saving ? <IconSpinner size={15} /> : null}
+          {saving ? <IconSpinner size={6} /> : null}
           {saving ? 'Saving' : 'Save settings'}
         </button>
       </div>

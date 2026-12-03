@@ -1,40 +1,48 @@
-import type React from 'react';
-import type LottieView from 'lottie-react-native';
-import splashAnimation from '../../assets/lottie/splash-animation.json';
-import slidePayments from '../../assets/lottie/slide-payments.json';
-import slideGrowth from '../../assets/lottie/slide-growth.json';
+import type { ImageSourcePropType } from 'react-native';
+import type MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
-/** The shape LottieView accepts for `source` (bundled JSON or a { uri } / asset id). */
-export type LottieSource = React.ComponentProps<typeof LottieView>['source'];
+type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
 export interface OnboardingSlide {
   key: string;
+  eyebrow: string;
   title: string;
   body: string;
-  source: LottieSource;
+  features: string[];
+  icon: IconName;
+  image: ImageSourcePropType;
 }
 
 /**
- * The three onboarding slides. Swap the `source` animations by replacing the JSON
- * files in `mobile/assets/lottie/` (or pointing these at different files).
+ * Feature-focused first-run slides. Photos are bundled locally so onboarding
+ * remains available without a network connection.
  */
 export const ONBOARDING_SLIDES: OnboardingSlide[] = [
   {
     key: 'store',
-    title: 'Your store, in your pocket',
-    body: 'Manage products, orders and inventory from anywhere — built for Ghanaian sellers.',
-    source: splashAnimation as LottieSource,
+    eyebrow: 'YOUR STORE, UNDER CONTROL',
+    title: 'Orders. Stock. Storefront.',
+    body: 'Manage products, inventory and customer orders from one seller app.',
+    features: ['Products', 'Orders', 'Stock'],
+    icon: 'storefront-outline',
+    image: require('../../assets/onboarding/store-management.jpg'),
   },
   {
     key: 'payments',
-    title: 'Sell with MoMo & cash',
-    body: 'Take Mobile Money and cash at the counter with an offline-first POS that never loses a sale.',
-    source: slidePayments as LottieSource,
+    eyebrow: 'A POS THAT KEEPS MOVING',
+    title: 'Keep selling, even offline.',
+    body: 'Ring up cash and MoMo sales offline. They sync automatically when you reconnect.',
+    features: ['MoMo', 'Cash', 'Offline POS'],
+    icon: 'cash-register',
+    image: require('../../assets/onboarding/offline-pos.jpg'),
   },
   {
     key: 'growth',
-    title: 'Grow with insights',
-    body: 'Track your best sellers, reward loyal customers and keep your business moving forward.',
-    source: slideGrowth as LottieSource,
+    eyebrow: 'INSIGHTS THAT MOVE YOU FORWARD',
+    title: 'See what drives growth.',
+    body: 'Track revenue and top products, and reward repeat customers with built-in loyalty tools.',
+    features: ['Analytics', 'Top products', 'Loyalty'],
+    icon: 'chart-box-outline',
+    image: require('../../assets/onboarding/analytics.jpg'),
   },
 ];

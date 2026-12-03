@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Button, Card, Divider, Snackbar, Switch, Text, TextInput, useTheme } from 'react-native-paper';
+import { Appbar, Card, Divider, Snackbar, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeBack } from '@/lib/useSafeBack';
@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/api/client';
 import { ErrorState, LoadingState } from '@/components/ScreenState';
 import type { PaymentSettings } from '@/types';
 import { PasswordTextInput } from '@/components/PasswordTextInput';
+import { LoadingButton as Button } from '@/components/LoadingButton';
 
 /**
  * Manage the store's own (BYOK) gateway keys + Cash on Delivery, exactly like the PWA's /settings/payments.

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ghs, shortDate } from '../api.js';
 import { readableError } from '../lib/errors.js';
 import ErrorNotice from '../components/ErrorNotice.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import {
   IconSearch, IconCheck, IconAlert, IconSpinner, IconWhatsApp,
   IconTruck, IconX, IconClock, IconCash, IconReceipt, IconBox,
@@ -37,7 +38,7 @@ const STATUS_STYLE = {
 
 function StatusIcon({ status }) {
   if (status === 'PENDING') return <IconClock size={12} />;
-  if (status === 'PROCESSING') return <IconSpinner size={12} className="animate-spin" />;
+  if (status === 'PROCESSING') return <IconSpinner size={5} />;
   if (status === 'DELIVERED') return <IconTruck size={12} />;
   return <IconX size={12} />;
 }
@@ -383,7 +384,7 @@ export default function SellerOrders() {
       {/* List */}
       {loading ? (
         <div className="flex h-64 items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white text-slate-400">
-          <IconSpinner size={22} className="animate-spin" />
+          <ScrollingLoader size={18} label="Loading orders" />
           <span className="text-sm font-medium">Loading orders...</span>
         </div>
       ) : visible.length === 0 ? (

@@ -14,6 +14,7 @@ import {
   ArrowLeft, Monitor, Smartphone, Tablet, X, BadgeCheck, Star, Palette,
 } from 'lucide-react';
 import Storefront, { toDisplayProduct } from '../components/storefront/Storefront.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import { templateToCustomizerTokens, mergeThemeConfig, normalizeCustomThemeConfig } from '../theme/config.js';
 import '../components/storefront/templates/themeCompositions.css';
 
@@ -540,7 +541,7 @@ export default function ThemeDemoViewer({ templateId }) {
               className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             >
               {applying ? (
-                <><IconSpinner size={15} className="animate-spin" /> Publishing...</>
+                <><IconSpinner size={6} /> Publishing...</>
               ) : published ? (
                 <><BadgeCheck size={15} /> Published</>
               ) : (
@@ -554,7 +555,7 @@ export default function ThemeDemoViewer({ templateId }) {
       <main className="flex-1 overflow-x-hidden p-3 sm:p-6" aria-label="Live theme preview sandbox">
         {loading ? (
           <div className="flex h-[70vh] items-center justify-center gap-3 text-slate-400">
-            <IconSpinner size={26} className="animate-spin" />
+            <ScrollingLoader size={20} label="Loading theme preview" />
             <span className="text-sm font-medium">Preparing live demo...</span>
           </div>
         ) : loadError ? (

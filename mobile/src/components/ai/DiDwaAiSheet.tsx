@@ -2,7 +2,6 @@ import React from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
-  ActivityIndicator,
   Button,
   Card,
   Chip,
@@ -19,6 +18,7 @@ import {
   type DidwaAiActionId,
 } from '../../../../config/didwaAiActions.js';
 import { api, apiErrorMessage } from '@/api/client';
+import { ScrollingLoader } from '@/components/ScrollingLoader';
 
 interface ProductOption {
   id: string;
@@ -404,7 +404,7 @@ export function DiDwaAiSheet({ visible, onDismiss }: { visible: boolean; onDismi
           {selectedAction === '[GENERATE_PRODUCT_COPY]' ? (
             <View style={styles.form}>
               <Text variant="titleSmall">Select an active product</Text>
-              {productsLoading ? <ActivityIndicator /> : (
+              {productsLoading ? <ScrollingLoader size={18} color={colors.primary} /> : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                   {products.map((product) => (
                     <Chip key={product.id} selected={productId === product.id} onPress={() => setProductId(product.id)}>
@@ -435,7 +435,7 @@ export function DiDwaAiSheet({ visible, onDismiss }: { visible: boolean; onDismi
             </View>
           ) : null}
 
-          {busy ? <ActivityIndicator style={styles.loader} /> : null}
+          {busy ? <ScrollingLoader size={18} color={colors.primary} /> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {renderResult()}
         </ScrollView>
@@ -508,7 +508,6 @@ const styles = StyleSheet.create({
   form: { gap: 10 },
   textInput: { backgroundColor: '#FFFFFF' },
   hint: { color: '#475569', marginBottom: 6 },
-  loader: { marginVertical: 8 },
   error: { color: '#B42318', backgroundColor: '#FEF3F2', padding: 12, borderRadius: 10 },
   resultCard: { marginTop: 4 },
   resultLine: { minHeight: 40, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 8 },

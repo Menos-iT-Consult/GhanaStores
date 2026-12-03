@@ -14,8 +14,9 @@
  * reachable.
  */
 import { useEffect } from 'react';
-import { PanelLeftClose, ArrowLeft, Loader2, Check } from 'lucide-react';
+import { PanelLeftClose, ArrowLeft, Check } from 'lucide-react';
 import { DRAWER_POSITION } from '../constants.js';
+import ScrollingLoader from '../../../components/ScrollingLoader.jsx';
 
 import IdentitySection from './sections/identity.jsx';
 import ColorsSection from './sections/colors.jsx';
@@ -138,7 +139,7 @@ export default function CustomizerSidebar({
             aria-live="polite"
           >
             {isPublishing ? (
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <ScrollingLoader size={6} aria-hidden="true" />
             ) : publishSuccess ? (
               <Check size={14} aria-hidden="true" />
             ) : null}

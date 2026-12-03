@@ -8,7 +8,6 @@ import {
 } from '../theme/config.js';
 import { navigate } from '../router.js';
 import StorefrontRouter, { toDisplayProduct } from '../components/storefront/Storefront.jsx';
-import StorefrontSplash from '../components/StorefrontSplash.jsx';
 import StorefrontBootPlaceholder from '../components/StorefrontBootPlaceholder.jsx';
 import MetaTags from '../components/seo/MetaTags.jsx';
 import { useContainerTier } from '../lib/responsive.js';
@@ -189,13 +188,6 @@ export default function LiveStorefront({ onPlatformHost = null, onStoreNotFound 
   const [products, setProducts] = useState([]);
   const [theme, setTheme] = useState(null);
   const [cart, setCart] = useState([]);
-  /* Whether every boot request has settled. Distinct from `tenant`, which is
-     set as soon as the host resolves - before the catalogue, theme and payment
-     methods have arrived. */
-  const [booted, setBooted] = useState(false);
-  /* The splash has finished its minimum hold and faded out. Separate from
-     `booted` because the splash outlives the data by design. */
-  const [splashDone, setSplashDone] = useState(false);
   const [customer, setCustomer] = useState({ name: '', phone: '', address: '' });
   const [message, setMessage] = useState('');
   // Whether `message` is a failure, so the checkout form colours it red.
@@ -276,17 +268,7 @@ export default function LiveStorefront({ onPlatformHost = null, onStoreNotFound 
       ]);
       if (!live) return;
       setProducts(catalog?.products || []);
-      /* ALWAYS resolved, never conditionally. Two things depend on it.
-       resolveStorefrontTheme already handles an absent config (it falls back to
-       the schema defaults), so the old guard bought nothing and only made a
-       null `theme` ambiguous: it meant both "still loading" and "this store has
-       no theme". The boot splash needs those two states to be distinguishable,
-       because it must not paint the default palette and then repaint it in the
-       seller's colours. Setting it unconditionally makes a non-null `theme`
-       mean exactly one thing: the real theme is known.
-       It also fixes a store with no theme rendering the "My DiDwa Store"
-       placeholder as its header, since resolveStorefrontTheme falls back to
-       the real store name. */
+      /* Always resolve the public theme, including stores using the defaults. */
       setTheme(resolveStorefrontTheme(themed, resolved.tenant));
       /* Trust the server's activeGateway only if it is genuinely offered: it
          validates readiness, whereas a hand-edited response naming an
@@ -295,11 +277,6 @@ export default function LiveStorefront({ onPlatformHost = null, onStoreNotFound 
       const active = String(methods?.activeGateway || '').toUpperCase();
       const offered = Array.isArray(methods?.methods) ? methods.methods : [];
       if (offered.includes(active)) setPayMethod(active);
-      /* Every request has now settled (each one degrades to null rather than
-         throwing), so the storefront is genuinely paintable. The splash waits
-         for this instead of unmounting the moment `tenant` arrives, which used
-         to reveal the shop with an empty product grid that then filled in. */
-      if (live) setBooted(true);
     })();
     return () => { live = false; };
   }, []);
@@ -331,14 +308,8 @@ export default function LiveStorefront({ onPlatformHost = null, onStoreNotFound 
     .trim()
     .slice(0, 160);
 
-  /* The theme to paint with RIGHT NOW, preferring the copy already inlined in the
-     resolve payload. That payload arrives in the same response as the logo, so
-     the splash can mount in the seller's real colours immediately instead of
-     waiting for /api/store/theme/public to finish - that wait was the blank
-     screen ahead of the splash. When the dedicated theme request does land it
-     supersedes this with the same data, so nothing repaints.
-     Null only when neither source has answered, which is the one case where a
-     neutral hold is correct: there is nothing to paint yet. */
+  /* Prefer theme data included with host resolution; use the neutral loader
+     until either the inline or dedicated theme response is available. */
   const bootTheme = useMemo(() => {
     if (theme) return theme;
     const inline = resolvedHost?.tenant?.theme;
@@ -434,35 +405,12 @@ export default function LiveStorefront({ onPlatformHost = null, onStoreNotFound 
     finally { setBusy(false); }
   }
 
-  /* The branded boot screen, held until the catalogue, theme and payment methods
-     have all settled and then released on the splash's own minimum-hold timer.
-     Replaces a bare "Loading store..." string. The message check keeps a real
-     failure (store not found, unreachable host) showing the error rather than an
-     eternal splash. */
-  if (!splashDone && !message) {
-    if (!bootTheme) return <StorefrontBootPlaceholder />;
-    return (
-      <StorefrontSplash
-        /* tenant.logoUrl is the pre-sized rendition from the resolve payload;
-           the theme's branding.logo_url is the fallback for stores whose logo
-           only arrives with the theme. */
-        logoUrl={tenant?.logoUrl || config?.branding?.logo_url}
-        /* site_title is what the storefront header itself prints, and
-           resolveStorefrontTheme has already resolved it to the seller's typed
-           title or the real store name - so the two cannot disagree. */
-        storeName={config?.branding?.site_title || tenant?.name}
-        colors={config?.colors}
-        ready={booted}
-        onDone={() => setSplashDone(true)}
-      />
-    );
+  if (!tenant) {
+    return message
+      ? <div className="flex min-h-screen items-center justify-center text-red-600">{message}</div>
+      : <StorefrontBootPlaceholder />;
   }
-  /* Keyed on `splashDone` alone, NOT on `!tenant`. The splash has a safety
-     timeout that releases it even when the tenant never arrives; were the
-     condition to keep re-arming on a missing tenant, that release would remount
-     the splash and start the whole cycle again, forever. Falling through to the
-     error branch instead terminates cleanly. */
-  if (!tenant) return <div className="flex min-h-screen items-center justify-center text-red-600">{message}</div>;
+  if (!bootTheme) return <StorefrontBootPlaceholder />;
 
   return (
     <div ref={container.ref} className="min-h-screen bg-slate-50">

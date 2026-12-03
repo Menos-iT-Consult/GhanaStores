@@ -158,7 +158,7 @@ function NameCard({ store, busy, setBusy, onSaved }) {
         )}
         <div className="flex items-center gap-3">
           <button type="submit" disabled={working || !name.trim()} className={saveBtnCls}>
-            {working ? <IconSpinner size={14} /> : null} Save name
+            {working ? <IconSpinner size={6} /> : null} Save name
           </button>
         </div>
         <Notice kind={msg?.kind}>{msg?.text}</Notice>
@@ -219,7 +219,7 @@ function PasswordCard({ store, busy, setBusy }) {
             onChange={(e) => setNext(e.target.value)} autoComplete="new-password" placeholder="At least 8 characters" required minLength={8} />
         </Field>
         <button type="submit" disabled={working} className={saveBtnCls}>
-          {working ? <IconSpinner size={14} /> : null} Update password
+          {working ? <IconSpinner size={6} /> : null} Update password
         </button>
         <Notice kind={msg?.kind}>{msg?.text}</Notice>
       </form>
@@ -229,7 +229,7 @@ function PasswordCard({ store, busy, setBusy }) {
           type="button" onClick={sendReset} disabled={resetting}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
         >
-          {resetting ? <IconSpinner size={14} /> : <RefreshCw size={14} />} Email me a reset link
+          {resetting ? <IconSpinner size={6} /> : <RefreshCw size={14} />} Email me a reset link
         </button>
         <Notice kind={resetMsg?.kind}>{resetMsg?.text}</Notice>
       </div>
@@ -345,7 +345,7 @@ function TwoFactorCard({ twofa, busy, setBusy, onChanged }) {
       {!enabled && !setup && (
         <div className="mt-4">
           <button type="button" onClick={beginSetup} disabled={working} className={saveBtnCls}>
-            {working ? <IconSpinner size={14} /> : <Smartphone size={14} />} Set up two-factor
+            {working ? <IconSpinner size={6} /> : <Smartphone size={14} />} Set up two-factor
           </button>
         </div>
       )}
@@ -369,7 +369,7 @@ function TwoFactorCard({ twofa, busy, setBusy, onChanged }) {
           </Field>
           <div className="flex items-center gap-3">
             <button type="submit" disabled={working || code.length < 6} className={saveBtnCls}>
-              {working ? <IconSpinner size={14} /> : null} Enable two-factor
+              {working ? <IconSpinner size={6} /> : null} Enable two-factor
             </button>
             <button type="button" onClick={() => { setSetup(null); setCode(''); }} className="rounded-lg px-3 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50">Cancel</button>
           </div>
@@ -385,7 +385,7 @@ function TwoFactorCard({ twofa, busy, setBusy, onChanged }) {
               onChange={(e) => setCode(e.target.value)} placeholder="123456" maxLength={6} required autoComplete="one-time-code" />
           </Field>
           <button type="submit" disabled={working || code.length < 6} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:text-red-300">
-            {working ? <IconSpinner size={14} /> : null} Disable two-factor
+            {working ? <IconSpinner size={6} /> : null} Disable two-factor
           </button>
         </form>
       )}
@@ -460,7 +460,7 @@ function DeleteCard({ store, busy, setBusy }) {
           </Field>
           <div className="flex items-center gap-3">
             <button type="submit" disabled={working} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300">
-              {working ? <IconSpinner size={14} /> : <Trash2 size={14} />} Permanently delete account
+              {working ? <IconSpinner size={6} /> : <Trash2 size={14} />} Permanently delete account
             </button>
             <button type="button" onClick={() => { setArmed(false); setConfirmSlug(''); setPassword(''); setMsg(null); }} className="rounded-lg px-3 py-2.5 text-sm font-bold text-slate-500 hover:bg-white">Cancel</button>
           </div>

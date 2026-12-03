@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import SafeImage from '../components/SafeImage.jsx';
 import { IconSearch, IconCheck, IconAlert, IconStore } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import {
   Eye, Filter, Monitor, Smartphone, LayoutGrid,
 } from 'lucide-react';
@@ -276,7 +277,7 @@ export default function SellerThemeSelector() {
           disabled={!selected || applying}
           className="ml-auto flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-700 disabled:opacity-50"
         >
-          {applying ? <LayoutGrid size={16} className="animate-pulse" /> : <IconCheck size={16} />}
+          {applying ? <ScrollingLoader size={6} aria-hidden="true" /> : <IconCheck size={16} />}
           Apply Theme
         </button>
       </div>
@@ -302,7 +303,7 @@ export default function SellerThemeSelector() {
           </div>
           {loading ? (
             <div className="flex h-40 items-center justify-center text-slate-400">
-              <LayoutGrid size={24} className="animate-pulse" />
+              <ScrollingLoader size={18} label="Loading theme catalog" />
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

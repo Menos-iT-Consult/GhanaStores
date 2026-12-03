@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock3, Wallet } from 'lucide-react';
 import { api, ghs } from '../api.js';
 import { IconSpinner } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 
 const STATUS_STYLES = {
   pending: 'bg-amber-50 text-amber-700',
@@ -57,7 +58,7 @@ export default function SellerPayouts() {
   }
 
   if (loading) {
-    return <div className="flex min-h-[50vh] items-center justify-center text-slate-400"><IconSpinner className="mr-2" size={18} /> Loading payouts...</div>;
+    return <div className="flex min-h-[50vh] items-center justify-center text-slate-400"><ScrollingLoader className="mr-2" size={18} label="Loading payouts" /></div>;
   }
 
   const balance = data?.balance || {};
@@ -128,7 +129,7 @@ export default function SellerPayouts() {
               disabled={busy || !canRequest || !amount}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
-              {busy ? <IconSpinner size={15} /> : <Clock3 size={15} />}
+              {busy ? <IconSpinner size={6} /> : <Clock3 size={15} />}
               {busy ? 'Submitting...' : 'Request Mobile Money payout'}
             </button>
           </form>

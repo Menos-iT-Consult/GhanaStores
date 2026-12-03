@@ -24,8 +24,9 @@ import { AppLockOverlay } from '@/components/AppLockOverlay';
 import { isBiometricLockEnabled } from '@/services/biometricService';
 import { useMotionScreenOptions } from '@/navigation/useMotionScreenOptions';
 import { DiDwaAiSheet } from '@/components/ai/DiDwaAiSheet';
-import { OfflineConnectionOverlay } from '@/components/OfflineConnectionOverlay';
+import { OfflineSyncIndicator } from '@/components/OfflineSyncIndicator';
 import { startAppOfflineSync } from '@/offline/appOutbox';
+import { startOutboxAutoSync } from '@/offline/posOutbox';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -45,7 +46,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
  * the destination once auth + onboarding are known.
  */
 function RootNavigator() {
-  const { status } = useAuth();
+  const { status, session } = useAuth();
   const screenOptions = useMotionScreenOptions();
   const router = useRouter();
   const pathname = usePathname();
@@ -61,6 +62,16 @@ function RootNavigator() {
   const [isLocked, setIsLocked] = useState(false);
   const [lockChecked, setLockChecked] = useState(false);
   const appStateRef = useRef(AppState.currentState);
+
+  useEffect(() => {
+    if (status !== 'signedIn' || !session) return undefined;
+    const stopAppSync = startAppOfflineSync(session.user.storeId);
+    const stopPosSync = startOutboxAutoSync(session.user.storeId);
+    return () => {
+      stopAppSync();
+      stopPosSync();
+    };
+  }, [status, session?.user.storeId]);
 
   useEffect(() => {
     hasOnboarded()
@@ -239,17 +250,9 @@ function RootNavigator() {
         !['dashboard', 'products', 'pos', 'orders', 'customers'].includes(String(segments[0])) ? (
         <DiDwaAiDock inTabs={false} />
       ) : null}
-      <OfflineConnectionOverlay
-        enabled={
-          ready &&
-          !isLocked &&
-          !showSplash &&
-          pathname !== '/pos' &&
-          !pathname.startsWith('/(tabs)/pos') &&
-          !pathname.startsWith('/pos/') &&
-          !pathname.includes('/pos/')
-        }
-      />
+      {ready && status === 'signedIn' && session && !isLocked && !showSplash ? (
+        <OfflineSyncIndicator ownerStoreId={session.user.storeId} />
+      ) : null}
     </>
   );
 }
@@ -336,10 +339,8 @@ function CachedRootLayout() {
     hydrateQueryCache().finally(() => {
       if (active) setCacheReady(true);
     });
-    const stopSync = startAppOfflineSync();
     return () => {
       active = false;
-      stopSync();
     };
   }, []);
 

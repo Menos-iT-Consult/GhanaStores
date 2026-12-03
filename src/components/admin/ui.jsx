@@ -12,10 +12,11 @@
 import { useEffect } from 'react';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock,
-  Loader2, RefreshCw, Search, X, XCircle,
+  RefreshCw, Search, X, XCircle,
 } from 'lucide-react';
 import { ghs } from '../../api.js';
 import ErrorNotice from '../ErrorNotice.jsx';
+import ScrollingLoader from '../ScrollingLoader.jsx';
 
 export const cx = (...values) => values.filter(Boolean).join(' ');
 export const list = (value) => (Array.isArray(value) ? value : []);
@@ -112,7 +113,7 @@ export function PanelHeader({ title, subtitle, actions }) {
   );
 }
 
-export { RefreshCw, Loader2, AlertCircle, Search };
+export { RefreshCw, AlertCircle, Search };
 
 /* ------------------------------ Buttons / fields --------------------------- */
 const BUTTON_TONES = {
@@ -133,7 +134,7 @@ export function Button({ tone = 'ghost', icon: Icon, busy, children, className =
       )}
       {...rest}
     >
-      {busy ? <Loader2 size={14} className="animate-spin" /> : Icon ? <Icon size={14} /> : null}
+      {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : Icon ? <Icon size={14} /> : null}
       {children}
     </button>
   );
@@ -155,7 +156,7 @@ export function Field({ label, hint, children }) {
 export function LoadingBlock({ label = 'Loading...' }) {
   return (
     <div className="flex min-h-[220px] items-center justify-center text-sm text-slate-500">
-      <Loader2 className="mr-2 animate-spin" size={18} />{label}
+      <ScrollingLoader className="mr-2" size={18} label={label} />
     </div>
   );
 }

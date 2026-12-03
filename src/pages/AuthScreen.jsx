@@ -332,7 +332,7 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
                   type="submit" disabled={busy || twoFaCode.length < 6}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:from-blue-700 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {busy && <IconSpinner size={18} />}
+                  {busy && <IconSpinner size={6} />}
                   Verify and sign in
                 </button>
                 <button
@@ -497,7 +497,7 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
                 disabled={busy || (mode === 'register' && !acceptsTerms)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:from-blue-700 hover:to-blue-600 hover:shadow-blue-600/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {busy && <IconSpinner size={18} />}
+                {busy && <IconSpinner size={6} />}
                 {mode === 'register' ? 'Create my store - free' : 'Sign in'}
                 {!busy && <ArrowRight size={16} aria-hidden="true" />}
               </button>

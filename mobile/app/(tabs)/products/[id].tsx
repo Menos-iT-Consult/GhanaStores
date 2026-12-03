@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import {
   Appbar,
-  Button,
   Card,
   Dialog,
   IconButton,
@@ -20,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
+import { LoadingButton as Button } from '@/components/LoadingButton';
 import { LoadingState, ErrorState } from '@/components/ScreenState';
 import type { Product, ProductVariant } from '@/types';
 
@@ -133,6 +133,24 @@ export default function ProductEditorScreen() {
       });
     },
     onSuccess: (res) => {
+      if ('queued' in res) {
+        if (!isNew) {
+          qc.setQueryData<Product[]>(['products'], (products) =>
+            products?.map((product) => product.id === id
+              ? {
+                  ...product,
+                  name: name.trim(),
+                  category: category.trim(),
+                  price: Number(price),
+                  isActive,
+                }
+              : product),
+          );
+        }
+        setSnack(res.message);
+        router.back();
+        return;
+      }
       setSnack(res.message);
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['dashboard-full'] });
@@ -144,7 +162,22 @@ export default function ProductEditorScreen() {
   const stockMutation = useMutation({
     mutationFn: ({ variantId, quantity }: { variantId: string; quantity: number }) =>
       endpoints.adjustVariantStock(variantId, { quantity }),
-    onSuccess: () => {
+    onSuccess: (result, variables) => {
+      if ('queued' in result) {
+        qc.setQueryData<Product[]>(['products'], (products) =>
+          products?.map((product) => ({
+            ...product,
+            variants: product.variants.map((variant) => (
+              variant.id === variables.variantId
+                ? { ...variant, stockQuantity: variables.quantity }
+                : variant
+            )),
+          })),
+        );
+        setSnack(result.message);
+        setStockDialog(null);
+        return;
+      }
       setSnack('Stock updated.');
       setStockDialog(null);
       qc.invalidateQueries({ queryKey: ['products'] });
@@ -152,7 +185,7 @@ export default function ProductEditorScreen() {
     onError: (err) => setSnack(apiErrorMessage(err, 'Could not update stock.')),
   });
 
-  if (!isNew && listQuery.isLoading) return <LoadingState label="Loading product…" />;
+  if (!isNew && listQuery.isLoading && !listQuery.data) return <LoadingState label="Loading product…" />;
   if (!isNew && !product) {
     return <ErrorState message={listQuery.isError ? apiErrorMessage(listQuery.error) : 'Product not found.'} onRetry={listQuery.refetch} />;
   }

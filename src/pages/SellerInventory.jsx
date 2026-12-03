@@ -217,7 +217,7 @@ export default function SellerInventory() {
             </button>
             <button type="submit" disabled={busy}
               className="flex items-center gap-2 rounded-xl bg-emerald-brand px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-emerald-700 disabled:opacity-50">
-              {busy ? <IconSpinner size={15} /> : <IconCheck size={15} />} Save product
+              {busy ? <IconSpinner size={6} /> : <IconCheck size={15} />} Save product
             </button>
           </div>
         </form>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
+import { useAuth } from '@/auth/AuthProvider';
 import {
   countByStatus,
   flushOutbox,
@@ -10,6 +11,7 @@ import {
 import type { PosOutboxEntry } from '@/types';
 
 export interface PosSyncStatus {
+  ownerStoreId: string;
   /** Device currently has a usable connection (null until NetInfo answers). */
   online: boolean | null;
   entries: PosOutboxEntry[];
@@ -24,31 +26,39 @@ export interface PosSyncStatus {
  * the dashboard's ops alerts. Starts the global auto-sync listener on mount.
  */
 export function usePosSync(): PosSyncStatus {
+  const { session } = useAuth();
+  const ownerStoreId = session?.user.storeId ?? '';
   const [online, setOnline] = useState<boolean | null>(null);
   const [entries, setEntries] = useState<PosOutboxEntry[]>([]);
 
   useEffect(() => {
     // Global singleton: intentionally NOT stopped on unmount — every screen
     // that mounts this hook keeps sharing one NetInfo flush listener.
-    startOutboxAutoSync();
+    if (!ownerStoreId) return undefined;
+    startOutboxAutoSync(ownerStoreId);
     const unsubNet = NetInfo.addEventListener((state) => {
       setOnline(Boolean(state.isConnected) && state.isInternetReachable !== false);
     });
     const unsubOutbox = subscribeOutbox(() => {
-      getOutbox().then(setEntries).catch(() => undefined);
+      getOutbox(ownerStoreId).then(setEntries).catch((error) =>
+        console.error('[offline-pos] Could not read saved sales:', error),
+      );
     });
-    getOutbox().then(setEntries).catch(() => undefined);
+    getOutbox(ownerStoreId).then(setEntries).catch((error) =>
+      console.error('[offline-pos] Could not read saved sales:', error),
+    );
     return () => {
       unsubNet();
       unsubOutbox();
     };
-  }, []);
+  }, [ownerStoreId]);
 
   return {
+    ownerStoreId,
     online,
     entries,
     pending: countByStatus(entries, 'pending'),
     failed: countByStatus(entries, 'failed'),
-    flush: flushOutbox,
+    flush: () => flushOutbox(ownerStoreId),
   };
 }

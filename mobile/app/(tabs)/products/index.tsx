@@ -41,7 +41,16 @@ export default function ProductsScreen() {
       if (ctx?.prev) qc.setQueryData(['products'], ctx.prev);
       setSnack(apiErrorMessage(err, 'Could not update stock.'));
     },
-    onSettled: () => invalidate(),
+    onSuccess: (result) => {
+      if ('queued' in result) {
+        setSnack(result.message);
+        return;
+      }
+      invalidate();
+    },
+    onSettled: (_result, _error, _variables, context) => {
+      if (!context?.prev) invalidate();
+    },
   });
 
   const products = data ?? [];
@@ -52,9 +61,9 @@ export default function ProductsScreen() {
         <Appbar.Content title="Products" />
       </Appbar.Header>
 
-      {isLoading ? (
+      {isLoading && !data ? (
         <LoadingState label="Loading products…" />
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState message={apiErrorMessage(error)} onRetry={refetch} />
       ) : products.length === 0 ? (
         <EmptyState

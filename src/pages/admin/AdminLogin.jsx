@@ -1,8 +1,9 @@
 /** Separate platform administrator sign-in. Uses the admin session token only. */
 import { useState } from 'react';
-import { Activity, AlertCircle, Loader2, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { Activity, AlertCircle, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { adminApi, setAdminSession } from '../../api.js';
 import { IconLogo } from '../../components/icons.jsx';
+import ScrollingLoader from '../../components/ScrollingLoader.jsx';
 import PasswordInput from '../../components/PasswordInput.jsx';
 
 export default function AdminLogin({ onAuthed, notice = '' }) {
@@ -50,7 +51,7 @@ export default function AdminLogin({ onAuthed, notice = '' }) {
           {notice && <p className="flex items-center gap-2 rounded-lg border border-amber-800 bg-amber-950/40 px-3 py-2 text-sm text-amber-300"><AlertCircle size={15} />{notice}</p>}
           {error && <p className="flex items-center gap-2 rounded-lg border border-rose-800 bg-rose-950/50 px-3 py-2 text-sm text-rose-300"><AlertCircle size={15} />{error}</p>}
           <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-bold text-white transition hover:bg-blue-700 disabled:opacity-50">
-            {busy ? <><Loader2 size={16} className="animate-spin" />Verifying...</> : <><ShieldCheck size={16} />Sign in to the platform</>}
+            {busy ? <><ScrollingLoader size={6} aria-hidden="true" />Verifying...</> : <><ShieldCheck size={16} />Sign in to the platform</>}
           </button>
         </form>
         <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-500">Administrator sessions are separate from merchant accounts. Every action taken in this dashboard is recorded in the audit log.</p>

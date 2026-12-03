@@ -1,0 +1,120 @@
+/* From Uiverse.io by andrew-manzyk - https://uiverse.io/andrew-manzyk/unlucky-mouse-21
+   MIT License, Copyright (c) andrew-manzyk (Andrew Manzyk) */
+.didwa-scrolling-loader {
+  --scrolling-loader-size: 28px;
+  --scrolling-loader-text: currentColor;
+  --scrolling-loader-shadow: #aaaaaa;
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: calc(var(--scrolling-loader-size) * 7.3);
+  height: var(--scrolling-loader-size);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--scrolling-loader-text);
+  user-select: none;
+  filter: drop-shadow(0 0 1px rgb(255 255 255 / 24%));
+}
+
+.didwa-scrolling-loader__visual {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.didwa-scrolling-loader__text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  clip-path: polygon(
+    var(--segment-start) 0%,
+    var(--segment-end) 0%,
+    var(--segment-end) 100%,
+    var(--segment-start) 100%
+  );
+  font-size: calc(var(--scrolling-loader-size) * var(--segment-scale));
+  font-weight: 900;
+  line-height: 1;
+  opacity: var(--segment-opacity);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.didwa-scrolling-loader__text > span {
+  display: inline-block;
+  color: var(--scrolling-loader-text);
+  animation:
+    didwa-scrolling-loader-scroll 2s cubic-bezier(0.1, 0.6, 0.9, 0.4) infinite,
+    didwa-scrolling-loader-shadow 2s cubic-bezier(0.1, 0.6, 0.9, 0.4) infinite;
+}
+
+.didwa-scrolling-loader__text--1 > span { background: linear-gradient(to right, var(--scrolling-loader-text) 4%, var(--scrolling-loader-shadow) 7%); }
+.didwa-scrolling-loader__text--2 > span { background: linear-gradient(to right, var(--scrolling-loader-text) 9%, var(--scrolling-loader-shadow) 13%); }
+.didwa-scrolling-loader__text--3 > span { background: linear-gradient(to right, var(--scrolling-loader-text) 15%, var(--scrolling-loader-shadow) 18%); }
+.didwa-scrolling-loader__text--4 > span { background: linear-gradient(to right, var(--scrolling-loader-text) 20%, var(--scrolling-loader-shadow) 23%); }
+.didwa-scrolling-loader__text--6 > span { background: linear-gradient(to right, var(--scrolling-loader-shadow) 29%, var(--scrolling-loader-text) 32%); }
+.didwa-scrolling-loader__text--7 > span { background: linear-gradient(to right, var(--scrolling-loader-shadow) 34%, var(--scrolling-loader-text) 37%); }
+.didwa-scrolling-loader__text--8 > span { background: linear-gradient(to right, var(--scrolling-loader-shadow) 39%, var(--scrolling-loader-text) 42%); }
+.didwa-scrolling-loader__text--9 > span { background: linear-gradient(to right, var(--scrolling-loader-shadow) 45%, var(--scrolling-loader-text) 48%); }
+
+.didwa-scrolling-loader__text:not(.didwa-scrolling-loader__text--5) > span {
+  background-size: 200% auto;
+  background-clip: text;
+  color: transparent;
+  -webkit-background-clip: text;
+}
+
+.didwa-scrolling-loader__line {
+  position: absolute;
+  right: 25%;
+  bottom: 1px;
+  left: 25%;
+  height: max(1px, calc(var(--scrolling-loader-size) * 0.05));
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.didwa-scrolling-loader__line::before,
+.didwa-scrolling-loader__line::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: inherit;
+}
+
+.didwa-scrolling-loader__line::before {
+  background: var(--scrolling-loader-text);
+  opacity: 0.3;
+}
+
+.didwa-scrolling-loader__line::after {
+  background: var(--scrolling-loader-text);
+  animation: didwa-scrolling-loader-wobble 2s cubic-bezier(0.5, 0.8, 0.5, 0.2) infinite;
+}
+
+@keyframes didwa-scrolling-loader-wobble {
+  0%, 100% { transform: translateX(-90%); }
+  50% { transform: translateX(90%); }
+}
+
+@keyframes didwa-scrolling-loader-scroll {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes didwa-scrolling-loader-shadow {
+  0% { background-position: -98% 0; }
+  100% { background-position: 102% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .didwa-scrolling-loader__text > span,
+  .didwa-scrolling-loader__line::after {
+    animation: none;
+  }
+}

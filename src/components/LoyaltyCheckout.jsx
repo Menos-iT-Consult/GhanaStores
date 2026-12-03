@@ -56,7 +56,7 @@ export default function LoyaltyCheckout({ phone, onRedeemChange }) {
           <IconStar size={16} className="text-amber-500" />
           <span className="text-sm font-semibold">Loyalty</span>
         </div>
-        {loading && <IconSpinner size={16} className="text-slate-400" />}
+        {loading && <IconSpinner size={6} className="text-slate-400" />}
         {!loading && customer && <PointsBadge points={customer.loyalty_points} />}
       </div>
 

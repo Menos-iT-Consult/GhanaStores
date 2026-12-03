@@ -5,8 +5,10 @@ import {
   clearSession,
   currentRefreshToken,
   loadStoredSession,
+  setCurrentStoreId,
   setUnauthorizedHandler,
   storeSession,
+  currentStoreId,
 } from '@/api/client';
 import * as endpoints from '@/api/endpoints';
 import { isTwoFactorChallenge, type LoginResult, type Session, type StoreMeta } from '@/types';
@@ -14,6 +16,8 @@ import { unregisterDeviceForPush } from '@/services/pushNotifications';
 import { clearWidgetSnapshot } from '@/widgets/snapshot';
 import { clearBiometricLockPreference } from '@/services/biometricService';
 import { clearQueryCache } from '@/queryClient';
+import { clearAppMutations } from '@/offline/appOutbox';
+import { clearOutbox as clearPosOutbox } from '@/offline/posOutbox';
 
 /**
  * Session + auth state for the seller app. Credentials (access + refresh
@@ -56,7 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const applySession = useCallback(async (session: Session) => {
-    await storeSession(session.token, session.refreshToken);
+    await storeSession(session.token, session.refreshToken, session.user.storeId);
     await saveSessionMeta(session);
     setRestoreError(null);
     setState({ status: 'signedIn', session, store: session.store });
@@ -65,6 +69,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearRestoreError = useCallback(() => setRestoreError(null), []);
 
   const signOut = useCallback(async () => {
+    const ownerStoreId = currentStoreId();
+    if (ownerStoreId) {
+      await clearAppMutations(ownerStoreId).catch((error) =>
+        console.warn('[mobile-auth] Could not clear queued changes during sign-out:', error),
+      );
+      await clearPosOutbox(ownerStoreId).catch((error) =>
+        console.warn('[mobile-auth] Could not clear the POS queue during sign-out:', error),
+      );
+    }
     // Detach this device's push token FIRST (while the access token is still
     // valid) so a logged-out phone stops receiving the store's notifications.
     await unregisterDeviceForPush().catch((error) =>
@@ -85,6 +98,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Any unrecoverable 401 (refresh failed) signs the user out globally.
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      const ownerStoreId = currentStoreId();
+      void (async () => {
+        await clearSession().catch((error) =>
+          console.error('[mobile-auth] Could not clear expired session tokens:', error),
+        );
+        await clearQueryCache().catch((error) =>
+          console.error('[mobile-auth] Could not clear cached data after session expiry:', error),
+        );
+        if (ownerStoreId) {
+          await clearAppMutations(ownerStoreId).catch((error) =>
+            console.error('[mobile-auth] Could not clear queued changes after session expiry:', error),
+          );
+          await clearPosOutbox(ownerStoreId).catch((error) =>
+            console.error('[mobile-auth] Could not clear the POS queue after session expiry:', error),
+          );
+        }
+        await SecureStore.deleteItemAsync(BOOTSTRAP_KEY).catch((error) =>
+          console.error('[mobile-auth] Could not clear restored session metadata:', error),
+        );
+      })();
       setState((prev) => (prev.status === 'signedIn' ? { status: 'signedOut', session: null, store: null } : prev));
     });
     return () => setUnauthorizedHandler(() => undefined);
@@ -95,7 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const restoreSession = async () => {
       try {
-        const { accessToken, refreshToken } = await loadStoredSession();
+        const { accessToken, refreshToken, storeId: persistedStoreId } = await loadStoredSession();
         if (!refreshToken) {
           if (active) setState({ status: 'signedOut', session: null, store: null });
           return;
@@ -112,6 +145,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           user = null;
         }
         if (!active) return;
+        if (user?.storeId && !persistedStoreId) {
+          await setCurrentStoreId(user.storeId);
+        }
         if (accessToken && store && user) {
           setState({ status: 'signedIn', session: { token: accessToken, refreshToken } as Session, store });
         } else {

@@ -1,7 +1,11 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import * as SecureStore from 'expo-secure-store';
-import NetInfo from '@react-native-community/netinfo';
-import { enqueueMutation } from '@/offline/appOutbox';
+import {
+  enqueueMutation,
+  isSafeOfflineMutation,
+  setAppMutationReplayer,
+} from '@/offline/appOutbox';
+import type { AppMutation } from '@/offline/appOutbox';
 
 /**
  * Axios client for the DiDwa mobile API.
@@ -21,9 +25,11 @@ export const API_BASE_URL = RAW_URL.replace(/\/+$/, '');
 
 const ACCESS_KEY = 'didwa.access_token';
 const REFRESH_KEY = 'didwa.refresh_token';
+const STORE_ID_KEY = 'didwa.store_id';
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
+let storeId: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
 
@@ -89,24 +95,27 @@ api.interceptors.response.use(
     const original = error.config as (typeof error.config & { _retry?: boolean }) | undefined;
     const status = error.response?.status;
     const method = String(original?.method || '').toUpperCase();
-    if (!error.response && original && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-      const network = await NetInfo.fetch().catch(() => null);
-      if (!network || !network.isConnected || network.isInternetReachable === false) {
-        await enqueueMutation({
+    if (!error.response && original && storeId && isSafeOfflineMutation(method, original.url || '', original.data)) {
+      try {
+        const mutationId = await enqueueMutation({
           method,
           url: original.url || '',
           data: original.data,
-          headers: original.headers
-            ? Object.fromEntries(Object.entries(original.headers).map(([key, value]) => [key, String(value)]))
-            : undefined,
-        });
-        return {
-          data: { queued: true, message: 'Saved offline. It will sync when internet returns.' },
+        }, storeId);
+        const response: AxiosResponse = {
+          data: {
+            queued: true,
+            mutationId,
+            message: 'Saved offline. It will sync when internet returns.',
+          },
           status: 202,
           statusText: 'Queued Offline',
-          headers: {},
+          headers: new AxiosHeaders(),
           config: original,
-        } as any;
+        };
+        return response;
+      } catch (queueError) {
+        console.error('[offline-sync] Could not queue the offline change:', queueError);
       }
     }
 
@@ -133,26 +142,43 @@ api.interceptors.response.use(
   },
 );
 
+setAppMutationReplayer(async (item: AppMutation) => {
+  await api.request({
+    url: item.url,
+    method: item.method,
+    data: item.data,
+  });
+});
+
 /* ----------------------------- session storage --------------------------- */
 
-export async function storeSession(token: string, refresh: string) {
+export async function storeSession(token: string, refresh: string, sessionStoreId: string) {
   accessToken = token;
   refreshToken = refresh;
+  storeId = sessionStoreId;
   await SecureStore.setItemAsync(ACCESS_KEY, token);
   await SecureStore.setItemAsync(REFRESH_KEY, refresh);
+  await SecureStore.setItemAsync(STORE_ID_KEY, sessionStoreId);
 }
 
-export async function loadStoredSession(): Promise<{ accessToken: string | null; refreshToken: string | null }> {
+export async function loadStoredSession(): Promise<{
+  accessToken: string | null;
+  refreshToken: string | null;
+  storeId: string | null;
+}> {
   accessToken = await SecureStore.getItemAsync(ACCESS_KEY);
   refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
-  return { accessToken, refreshToken };
+  storeId = await SecureStore.getItemAsync(STORE_ID_KEY);
+  return { accessToken, refreshToken, storeId };
 }
 
 export async function clearSession() {
   accessToken = null;
   refreshToken = null;
+  storeId = null;
   await SecureStore.deleteItemAsync(ACCESS_KEY);
   await SecureStore.deleteItemAsync(REFRESH_KEY);
+  await SecureStore.deleteItemAsync(STORE_ID_KEY);
 }
 
 export function currentRefreshToken(): string | null {
@@ -161,6 +187,15 @@ export function currentRefreshToken(): string | null {
 
 export function hasAccessToken(): boolean {
   return Boolean(accessToken);
+}
+
+export function currentStoreId(): string | null {
+  return storeId;
+}
+
+export async function setCurrentStoreId(sessionStoreId: string): Promise<void> {
+  storeId = sessionStoreId;
+  await SecureStore.setItemAsync(STORE_ID_KEY, sessionStoreId);
 }
 
 /** Pull a human-readable message out of any thrown API error. */

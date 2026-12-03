@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ActivityIndicator, Appbar, Button, Card, Divider, List, Snackbar, Switch, Text, useTheme } from 'react-native-paper';
+import { Appbar, Card, Divider, List, Snackbar, Switch, Text, useTheme } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { useSafeBack } from '@/lib/useSafeBack';
 import { useAuth } from '@/auth/AuthProvider';
@@ -14,6 +14,8 @@ import {
 import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
 import type { DeviceNotificationPreferences } from '@/types';
+import { LoadingButton as Button } from '@/components/LoadingButton';
+import { ScrollingLoader } from '@/components/ScrollingLoader';
 
 type PushPermissionStatus = Awaited<ReturnType<typeof getPushPermissionStatus>>;
 
@@ -227,7 +229,7 @@ export default function SettingsScreen() {
                 {pushDescription}
               </Text>
               {pushPermission === null && !pushStatusError ? (
-                <ActivityIndicator style={styles.pushAction} color={colors.primary} />
+                <ScrollingLoader size={18} color={colors.primary} />
               ) : pushPermission === 'denied' ? (
                 <Button
                   mode="contained"
@@ -268,7 +270,7 @@ export default function SettingsScreen() {
               ) : null}
               {pushPermission === 'granted' && !pushStatusError ? (
                 preferencesLoading ? (
-                  <ActivityIndicator style={styles.pushAction} color={colors.primary} />
+                  <ScrollingLoader size={18} color={colors.primary} />
                 ) : (
                   <View style={styles.preferenceList}>
                     <Divider style={styles.preferenceDivider} />

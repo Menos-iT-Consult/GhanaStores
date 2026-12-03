@@ -411,10 +411,16 @@ export interface ProductUpsertPayload {
   variants?: ProductVariantInput[];
 }
 
-export interface ProductUpsertResult {
+export interface QueuedOfflineMutation {
+  queued: true;
+  message: string;
+  mutationId: string;
+}
+
+export type ProductUpsertResult = {
   message: string;
   product: { id: string; name: string; [k: string]: unknown };
-}
+} | QueuedOfflineMutation;
 
 /* ------------------------------ Image upload ------------------------------- */
 
@@ -446,6 +452,7 @@ export interface ConfirmResult {
  */
 export interface PosOutboxEntry {
   saleId: string;
+  ownerStoreId: string;
   createdAt: string;
   payload: Omit<PosSalePayload, 'saleId'>;
   status: 'pending' | 'failed';

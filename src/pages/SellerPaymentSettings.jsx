@@ -19,6 +19,7 @@ import {
   AlertTriangle, CheckCircle2, CreditCard, Lock, Wallet,
 } from 'lucide-react';
 import { IconSpinner } from '../components/icons.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 
 const GATEWAYS = [
@@ -179,7 +180,7 @@ export default function SellerPaymentSettings() {
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center text-slate-400">
-        <IconSpinner className="mr-2" size={18} /> Loading payment settings...
+        <ScrollingLoader className="mr-2" size={18} label="Loading payment settings" />
       </div>
     );
   }
@@ -481,7 +482,7 @@ export default function SellerPaymentSettings() {
             disabled={saving || (form.paymentMode === 'BYOK' && !storageOk)}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
           >
-            {saving ? <IconSpinner size={14} /> : null}
+            {saving ? <IconSpinner size={6} /> : null}
             Save settings
           </button>
           <button
@@ -490,7 +491,7 @@ export default function SellerPaymentSettings() {
             disabled={testing || !storageOk || form.paymentMode !== 'BYOK'}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
           >
-            {testing ? <IconSpinner size={14} /> : null}
+            {testing ? <IconSpinner size={6} /> : null}
             Test connection
           </button>
           <p className="flex items-center gap-1.5 text-xs text-slate-400">

@@ -8,6 +8,7 @@
  */
 import { Check, Sparkles } from 'lucide-react';
 import { ghs, priceFor, yearlySavingPct } from '../lib/plans.js';
+import ScrollingLoader from './ScrollingLoader.jsx';
 
 /** Monthly / yearly switch. Yearly is the default so the saving is visible. */
 export function CycleToggle({ cycle, onChange }) {
@@ -43,10 +44,8 @@ export function CycleToggle({ cycle, onChange }) {
 export default function PlanGrid({ plans, cycle, currentPlanId, loading, error, renderAction }) {
   if (loading) {
     return (
-      <div className="grid gap-6 md:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-        ))}
+      <div className="flex h-96 items-center justify-center text-slate-500">
+        <ScrollingLoader size={18} label="Loading plans" />
       </div>
     );
   }

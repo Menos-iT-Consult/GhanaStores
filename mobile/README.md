@@ -41,6 +41,23 @@ src/
   theme.ts                    Paper MD3 theme (#0066FF / #1E293B / #F8FAFC)
 ```
 
+## Offline access and synchronization
+
+The mobile app keeps the latest successful React Query data on-device and
+continues to show cached dashboards, orders, products, customers, and settings
+when the network is unavailable. The POS catalog is cached separately for
+offline sales. A compact status pill replaces the blocking offline screen, so
+navigation remains available; it shows the Cloud Loader while saved changes
+are syncing.
+
+POS sales are saved in an idempotent outbox and replayed when connectivity
+returns. A limited set of absolute product and public store-profile updates
+can also be saved for later sync. Order-status transitions, product creation,
+payments and payout requests, image uploads, account/security changes, and
+other non-idempotent or sensitive actions remain online-only. Saved changes
+are scoped to the signed-in store; failed changes remain visible in the sync
+status and can be retried or discarded.
+
 ## Backend it calls
 
 All routes live under `/api/mobile` on the DiDwa API (see `routes/mobile*`,
@@ -204,32 +221,14 @@ Replace the adaptive-icon references in `app.json` with real assets:
 `icon`, `splash`, `ios.icon`, `android.adaptiveIcon.foregroundImage`. The
 placeholders render a solid `#0066FF` tile in the meantime.
 
-## Onboarding & Lottie animations
+## Onboarding photos
 
-First-run shows a 3-slide animated onboarding carousel
-(`app/(auth)/welcome.tsx`). It plays once per install; Skip and Get Started both
-mark it done (AsyncStorage key `didwa.onboarded.v1`) and route to the login
-screen. To force it to show again for testing: clear the app's storage, or
-uninstall/reinstall.
+First-run shows a 3-slide feature carousel (`app/(auth)/welcome.tsx`) covering
+store management, offline POS, and analytics/loyalty. Locally bundled stock
+photos keep onboarding available offline; their source and license details are
+in `assets/onboarding/ATTRIBUTION.txt`. Skip and Get Started both mark it done
+(AsyncStorage key `didwa.onboarded.v1`) and route to login. To show it again,
+clear the app's storage or reinstall.
 
-The placeholder animations live in `mobile/assets/lottie/`:
-
-- `splash-animation.json` — slide 1 ("Your store, in your pocket")
-- `slide-payments.json` — slide 2 ("Sell with MoMo & cash")
-- `slide-growth.json` — slide 3 ("Grow with insights")
-
-**To swap in real animations:**
-
-1. Grab a free `.json` animation from [LottieFiles.com](https://lottiefiles.com),
-   or export one from After Effects via Bodymovin.
-2. Overwrite the matching file in `mobile/assets/lottie/` (keep the same
-   filename — no code change needed), or add a new file and point the `source`
-   in `mobile/src/onboarding/slides.ts` at it.
-3. Keep files self-contained (`assets: []`, no external images) and small
-   (<~150 KB). Square canvases (e.g. 400×400 @ 60fps) fit the layout best.
-4. Rebuild — `lottie-react-native@6.7.0` is pinned for Expo SDK 51, so run
-   `npx expo install lottie-react-native` if you ever bump the SDK.
-
-The animation square is sized responsively (72% of the smaller screen
-dimension, so it scales on phones and tablets), and the slide text reflows via
-flexbox.
+The photo-led layout adapts to phone and tablet screen dimensions, and bundled
+images do not require a network connection at startup.

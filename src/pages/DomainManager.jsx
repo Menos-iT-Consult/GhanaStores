@@ -11,9 +11,10 @@ import { storefrontUrl } from '../config.js';
 import ErrorNotice from '../components/ErrorNotice.jsx';
 import {
   CheckCircle2, ChevronRight, Copy, CreditCard, ExternalLink,
-  Globe, Link2, Loader2, RefreshCw, Search, ShoppingCart,
+  Globe, Link2, RefreshCw, Search, ShoppingCart,
   XCircle, X, Mail, Phone, Shield, Clock,
 } from 'lucide-react';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 
 /* =========================================================================
  * Constants
@@ -210,7 +211,7 @@ function ConnectExistingTab({ storeId = null, onDomainChange }) {
         )}
         <button type="submit" disabled={busy || !domainInput.trim()}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:from-blue-700 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-50">
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
+          {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
           {busy ? 'Provisioning...' : 'Connect Domain'}
         </button>
       </form>
@@ -255,7 +256,7 @@ function ConnectExistingTab({ storeId = null, onDomainChange }) {
           <div className="border-t border-slate-100 px-5 py-3">
             <button type="button" onClick={handleVerify} disabled={verifying}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50">
-              {verifying ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
+              {verifying ? <ScrollingLoader size={6} aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
               {verifying ? 'Checking...' : 'Check Connection Status'}
             </button>
           </div>
@@ -367,7 +368,7 @@ function HubtelCheckoutDrawer({ domain, priceGhs, storeId = null, onClose }) {
         <div className="border-t border-slate-100 px-5 py-4">
           <button type="button" onClick={handleProceed} disabled={busy}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:from-blue-700 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-50">
-            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <CreditCard size={16} aria-hidden="true" />}
+            {busy ? <ScrollingLoader size={6} aria-hidden="true" /> : <CreditCard size={16} aria-hidden="true" />}
             {busy ? 'Initializing...' : `Proceed to Payment (Hubtel) - ${ghs(priceGhs)}`}
           </button>
           <p className="mt-2 text-center text-[10px] text-slate-400">Secured by Hubtel. Supports MTN MoMo, Telecel, AT, and cards.</p>
@@ -519,7 +520,7 @@ function BuyNewDomainTab({ storeId = null, onDomainChange }) {
           className="w-full rounded-xl border border-slate-200 bg-mist/60 py-2.5 pl-10 pr-24 text-sm text-charcoal placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100" />
         <button type="submit" disabled={searching}
           className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-1.5 text-xs font-bold text-white transition hover:from-blue-700 hover:to-blue-600 disabled:opacity-50">
-          {searching ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : 'Search'}
+          {searching ? <ScrollingLoader size={6} aria-hidden="true" /> : 'Search'}
         </button>
       </form>
       {searchError && <ErrorNotice error={searchError} intent="action" compact />}
@@ -651,7 +652,9 @@ export default function DomainManager({ subdomain, storeId = null }) {
           </div>
           <button type="button" onClick={refreshDomains} disabled={domainsLoading}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-            <RefreshCw size={13} className={domainsLoading ? 'animate-spin' : ''} aria-hidden="true" />
+            {domainsLoading
+              ? <ScrollingLoader size={6} aria-hidden="true" />
+              : <RefreshCw size={13} aria-hidden="true" />}
             Refresh
           </button>
         </div>
@@ -660,7 +663,7 @@ export default function DomainManager({ subdomain, storeId = null }) {
         {verifyNotice && <p role="status" className="mx-5 mt-4 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">{verifyNotice}</p>}
         {domainsLoading ? (
           <div className="flex h-24 items-center justify-center text-slate-400">
-            <Loader2 size={22} className="animate-spin" aria-label="Loading domains" />
+            <ScrollingLoader size={18} label="Loading domains" />
           </div>
         ) : domains.length ? (
           <div className="divide-y divide-slate-100">
@@ -724,7 +727,7 @@ export default function DomainManager({ subdomain, storeId = null }) {
                       disabled={Boolean(checkingDomain)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50">
                       {checkingDomain === domain.domain_name
-                        ? <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                        ? <ScrollingLoader size={6} aria-hidden="true" />
                         : <RefreshCw size={13} aria-hidden="true" />}
                       Check DNS and SSL
                     </button>

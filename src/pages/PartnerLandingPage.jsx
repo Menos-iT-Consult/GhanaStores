@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Handshake, LoaderCircle } from 'lucide-react';
+import { ArrowRight, Handshake } from 'lucide-react';
 import { api } from '../api.js';
 import { navigate } from '../router.js';
 import MetaTags from '../components/seo/MetaTags.jsx';
+import ScrollingLoader from '../components/ScrollingLoader.jsx';
 import { siteUrl } from '../lib/seo.js';
 
 export default function PartnerLandingPage({ slug }) {
@@ -31,7 +32,7 @@ export default function PartnerLandingPage({ slug }) {
           <Handshake size={26} aria-hidden="true" />
         </span>
         {loading ? (
-          <LoaderCircle className="mx-auto mt-8 animate-spin text-blue-300" aria-label="Loading partner page" />
+          <ScrollingLoader className="mx-auto mt-8 text-blue-300" size={18} label="Loading partner page" />
         ) : error ? (
           <p role="alert" className="mt-8 text-sm text-rose-200">{error}</p>
         ) : (

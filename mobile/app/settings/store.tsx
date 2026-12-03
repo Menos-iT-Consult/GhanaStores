@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import {
-  ActivityIndicator,
   Appbar,
-  Button,
   Card,
   Snackbar,
   Text,
@@ -17,6 +15,8 @@ import { apiErrorMessage } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { ErrorState } from '@/components/ScreenState';
 import { PasswordTextInput } from '@/components/PasswordTextInput';
+import { LoadingButton as Button } from '@/components/LoadingButton';
+import { ScrollingLoader } from '@/components/ScrollingLoader';
 
 type ContactType = 'email' | 'phone';
 
@@ -195,9 +195,9 @@ export default function StoreSettingsScreen() {
             <Text variant="bodySmall" style={[styles.hint, { color: colors.onSurfaceVariant }]}>
               A code sent to the new email or phone is required before it becomes your account contact.
             </Text>
-            {profile.isLoading ? (
-              <ActivityIndicator style={styles.spaced} />
-            ) : profile.isError || !profile.data ? (
+            {profile.isLoading && !profile.data ? (
+              <ScrollingLoader size={18} color={colors.primary} />
+            ) : !profile.data ? (
               <ErrorState
                 message={apiErrorMessage(profile.error, 'Could not load your account contacts.')}
                 onRetry={() => { void profile.refetch(); }}
@@ -302,9 +302,9 @@ export default function StoreSettingsScreen() {
             <Text variant="titleSmall" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>
               Two-factor authentication
             </Text>
-            {twofa.isLoading ? (
-              <ActivityIndicator style={styles.spaced} />
-            ) : twofa.isError ? (
+            {twofa.isLoading && !twofa.data ? (
+              <ScrollingLoader size={18} color={colors.primary} />
+            ) : twofa.isError && !twofa.data ? (
               <ErrorState
                 message={apiErrorMessage(twofa.error, 'Could not load two-factor status.')}
                 onRetry={() => { void twofa.refetch(); }}

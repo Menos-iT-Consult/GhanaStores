@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Appbar, Card, SegmentedButtons, Text, useTheme } from 'react-native-paper';
+import { Appbar, Card, SegmentedButtons, Text, useTheme } from 'react-native-paper';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
 import { StatusBadge } from '@/components/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ScreenState';
+import { ScrollingLoader } from '@/components/ScrollingLoader';
 import { formatGhs } from '@/theme';
 import type { Order, OrderFilter } from '@/types';
 
@@ -55,9 +56,9 @@ export default function OrdersScreen() {
         />
       </View>
 
-      {isLoading ? (
+      {isLoading && !data ? (
         <LoadingState label="Loading orders…" />
-      ) : isError ? (
+      ) : isError && !data ? (
         <ErrorState message={apiErrorMessage(error)} onRetry={refetch} />
       ) : orders.length === 0 ? (
         <EmptyState
@@ -105,7 +106,7 @@ export default function OrdersScreen() {
           )}
           ListFooterComponent={
             isFetchingNextPage ? (
-              <ActivityIndicator color={colors.primary} style={styles.footerLoader} />
+              <ScrollingLoader size={8} color={colors.primary} label="Loading more orders" />
             ) : (
               <View />
             )

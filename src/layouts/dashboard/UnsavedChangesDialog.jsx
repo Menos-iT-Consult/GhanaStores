@@ -7,7 +7,8 @@
  *
  * STRICT RULE: pure SVG / Lucide icons only, ZERO emojis.
  */
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import ScrollingLoader from '../../components/ScrollingLoader.jsx';
 
 export default function UnsavedChangesDialog({
   open,
@@ -69,7 +70,7 @@ export default function UnsavedChangesDialog({
               disabled={leaving}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              {leaving && <Loader2 size={15} className="animate-spin" />}
+              {leaving && <ScrollingLoader size={6} aria-hidden="true" />}
               {leaving ? 'Publishing...' : 'Publish and leave'}
             </button>
           )}

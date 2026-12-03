@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Button, Card, Divider, Snackbar, Switch, Text, TextInput, useTheme } from 'react-native-paper';
+import { Appbar, Card, Divider, Snackbar, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSafeBack } from '@/lib/useSafeBack';
 import * as endpoints from '@/api/endpoints';
@@ -8,6 +8,7 @@ import { apiErrorMessage } from '@/api/client';
 import { ErrorState, LoadingState } from '@/components/ScreenState';
 import type { ManagedPayoutSummary, PaymentSettingsResponse } from '@/types';
 import { PasswordTextInput } from '@/components/PasswordTextInput';
+import { LoadingButton as Button } from '@/components/LoadingButton';
 
 /**
  * Manage DiDwa Managed Payments or the store's own gateway keys. Secret keys
@@ -98,8 +99,8 @@ export default function PaymentsSettingsScreen() {
     onError: (err) => setSnack(apiErrorMessage(err, 'Could not submit payout request.')),
   });
 
-  if (isLoading) return <LoadingState label="Loading payment settings…" />;
-  if (isError) return <ErrorState message={apiErrorMessage(error)} onRetry={() => { void refetch(); }} />;
+  if (isLoading && !data) return <LoadingState label="Loading payment settings…" />;
+  if (isError && !data) return <ErrorState message={apiErrorMessage(error)} onRetry={() => { void refetch(); }} />;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -209,9 +210,9 @@ export default function PaymentsSettingsScreen() {
               </View>
             </Card>
 
-            {payouts.isLoading ? (
+            {payouts.isLoading && !payouts.data ? (
               <Card mode="outlined"><Card.Content><Text>Loading payout balance…</Text></Card.Content></Card>
-            ) : payouts.isError ? (
+            ) : payouts.isError && !payouts.data ? (
               <Card mode="outlined">
                 <Card.Content>
                   <Text style={{ color: colors.error }}>{apiErrorMessage(payouts.error, 'Could not load managed payout details.')}</Text>

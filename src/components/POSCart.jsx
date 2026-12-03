@@ -224,7 +224,7 @@ export default function POSCart({ cart, setCart, onSold }) {
         disabled={busy || cart.length === 0}
         className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {busy ? <IconSpinner size={17} /> : <IconCheck size={17} />}
+        {busy ? <IconSpinner size={6} /> : <IconCheck size={17} />}
         Charge {ghs(total)}
       </button>
     </div>
