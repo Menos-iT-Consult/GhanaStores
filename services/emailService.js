@@ -31,9 +31,12 @@ const SMTP_HOST = process.env.GMAIL_SMTP_HOST || 'smtp.gmail.com';
 const SMTP_PORT = Number(process.env.GMAIL_SMTP_PORT || 465);
 const SMTP_USER = String(process.env.GMAIL_USER || '').trim();
 const SMTP_PASS = String(process.env.GMAIL_APP_PASSWORD || '').trim();
-const FROM = String(process.env.GMAIL_FROM || SMTP_USER).trim();
+const FROM_NAME = String(process.env.GMAIL_FROM_NAME || 'DiDwa Ghana').trim();
+const FROM_ADDRESS = String(process.env.GMAIL_FROM || 'support@didwagahana.com').trim();
+const FROM = { name: FROM_NAME, address: FROM_ADDRESS };
+const FROM_LABEL = `${FROM_NAME} <${FROM_ADDRESS}>`;
 
-export const isEmailConfigured = Boolean(SMTP_USER && SMTP_PASS && FROM);
+export const isEmailConfigured = Boolean(SMTP_USER && SMTP_PASS && FROM_ADDRESS);
 
 /** Cached so the SMTP handshake happens once, not on every send. */
 let transporterPromise = null;
@@ -67,7 +70,7 @@ export async function sendEmail({ to, subject, text, html, replyTo }) {
   if (!list.length) return { sent: false, reason: 'no-recipient' };
 
   if (!isEmailConfigured) {
-    console.log(`[email:DRY_RUN] to=${list.join(',')} from=${FROM} subject="${subject}"\n${text || ''}\n`);
+    console.log(`[email:DRY_RUN] to=${list.join(',')} from=${FROM_LABEL} subject="${subject}"\n${text || ''}\n`);
     return { sent: false, reason: 'dry-run' };
   }
 
