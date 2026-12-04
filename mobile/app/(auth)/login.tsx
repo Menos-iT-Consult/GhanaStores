@@ -140,7 +140,6 @@ export default function LoginScreen() {
         setChallenge(result.challenge);
       } else {
         setRedirecting(true);
-        router.replace('/(tabs)/dashboard');
       }
     } catch (err) {
       setRedirecting(false);
@@ -157,7 +156,6 @@ export default function LoginScreen() {
     try {
       await completeTwoFactor(challenge, code.trim());
       setRedirecting(true);
-      router.replace('/(tabs)/dashboard');
     } catch (err) {
       setRedirecting(false);
       setError(apiErrorMessage(err, 'That code is not correct.'));
