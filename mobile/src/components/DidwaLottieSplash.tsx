@@ -1,74 +1,46 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet, Image as RNImage } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import LottieView from 'lottie-react-native';
 
 const ICON_SIZE = 120;
+const ANIMATION_SIZE = 220;
+const READY_FALLBACK_MS = 1500;
 const SPLASH_BG = '#F8FAFC';
 
 /**
  * Full-screen loading screen shown while auth + onboarding state resolve.
- * Displays the DiDwa app icon with a subtle, reduced-motion-aware float.
- *
- * `onReady` fires AFTER the first paint (via useEffect) so the native splash
- * is only hidden once this overlay is actually on screen — prevents the
- * cold-launch blank flash that occurred when it was invoked synchronously
- * during render.
+ * The native splash is hidden once the bundled Lottie animation has loaded;
+ * a static icon remains visible if animation loading fails.
  */
 export function DidwaLottieSplash({ onReady }: { onReady?: () => void }): React.JSX.Element {
   const fired = useRef(false);
-  const reduceMotion = useReducedMotion();
-  const progress = useSharedValue(0);
 
-  useEffect(() => {
+  const reportReady = useCallback(() => {
     if (fired.current) return;
     fired.current = true;
     onReady?.();
   }, [onReady]);
 
   useEffect(() => {
-    if (reduceMotion) {
-      progress.value = 1;
-      return;
-    }
-
-    progress.value = withSequence(
-      withTiming(1, { duration: 620, easing: Easing.out(Easing.cubic) }),
-      withRepeat(
-        withSequence(
-          withTiming(1.04, { duration: 850, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.99, { duration: 850, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-        true,
-      ),
-    );
-  }, [progress, reduceMotion]);
-
-  const iconStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0.55, Math.min(1, progress.value * 1.5)),
-    transform: [
-      { scale: progress.value < 1 ? 0.88 + progress.value * 0.12 : progress.value },
-      { translateY: progress.value > 1 ? -Math.min(5, (progress.value - 1) * 120) : 0 },
-    ],
-  }));
+    const timer = setTimeout(reportReady, READY_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [reportReady]);
 
   return (
-    <View style={styles.container}>
-      <Animated.View style={iconStyle}>
-        <RNImage
-          source={require('../../assets/icon.png')}
-          style={styles.icon}
-          resizeMode="contain"
-        />
-      </Animated.View>
+    <View style={styles.container} accessible accessibilityRole="progressbar" accessibilityLabel="Loading DiDwa">
+      <LottieView
+        source={require('../../assets/lottie/splash-animation.json')}
+        autoPlay
+        loop
+        onAnimationLoaded={reportReady}
+        resizeMode="contain"
+        style={styles.animation}
+      />
+      <RNImage
+        source={require('../../assets/icon.png')}
+        style={styles.icon}
+        resizeMode="contain"
+      />
     </View>
   );
 }
@@ -83,6 +55,11 @@ const styles = StyleSheet.create({
     backgroundColor: SPLASH_BG,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  animation: {
+    position: 'absolute',
+    width: ANIMATION_SIZE,
+    height: ANIMATION_SIZE,
   },
   icon: {
     width: ICON_SIZE,

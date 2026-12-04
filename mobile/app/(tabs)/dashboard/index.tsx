@@ -1,9 +1,9 @@
 import React from 'react';
 import { RefreshControl, ScrollView, View, type TextStyle, type ViewStyle } from 'react-native';
-import { Appbar, Snackbar, Text } from 'react-native-paper';
+import { Appbar, Button, Snackbar, Text } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
+import { useRouter, type ErrorBoundaryProps } from 'expo-router';
 import * as endpoints from '@/api/endpoints';
 import { apiErrorMessage } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
@@ -25,6 +25,26 @@ import { ErrorState } from '@/components/ScreenState';
 import { usePosSync } from '@/offline/usePosSync';
 import { formatGhs } from '@/theme';
 import type { DashboardFull } from '@/types';
+
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  React.useEffect(() => {
+    console.error('[mobile-dashboard] Dashboard failed to render:', error);
+  }, [error]);
+
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#F8FAFC' }}>
+      <Text variant="titleLarge" style={{ textAlign: 'center', fontWeight: '700' }}>
+        Your dashboard ran into a problem
+      </Text>
+      <Text variant="bodyMedium" style={{ marginTop: 8, textAlign: 'center' }}>
+        Your account is still signed in. Try loading the dashboard again.
+      </Text>
+      <Button mode="contained" style={{ marginTop: 20 }} onPress={() => { void retry(); }}>
+        Try again
+      </Button>
+    </View>
+  );
+}
 
 /**
  * Command center (Material 3): rotating revenue and sales cards, seller quick

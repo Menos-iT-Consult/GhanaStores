@@ -52,9 +52,11 @@ function RootNavigator() {
   const pathname = usePathname();
   const segments = useSegments();
   const splashHidden = useRef(false);
+  const splashHideInFlight = useRef(false);
   const prevStatus = useRef(status);
   const lastHandledNotificationId = useRef<string | null>(null);
   const [splashPainted, setSplashPainted] = useState(false);
+  const [splashMinimumElapsed, setSplashMinimumElapsed] = useState(false);
   const [pendingNotificationRoute, setPendingNotificationRoute] = useState<string | null>(null);
   // null = still checking whether onboarding has been seen on this device.
   const [onboarded, setOnboardedState] = useState<boolean | null>(null);
@@ -77,6 +79,11 @@ function RootNavigator() {
     hasOnboarded()
       .then(setOnboardedState)
       .catch(() => setOnboardedState(false));
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSplashMinimumElapsed(true), 1400);
+    return () => clearTimeout(timer);
   }, []);
 
   /* ----------------------------- App lock ----------------------------- */
@@ -125,20 +132,35 @@ function RootNavigator() {
   const ready = status !== 'loading' && onboarded !== null && lockChecked;
   // Keep the splash up while boot is unresolved AND until the entry route has
   // been replaced, so the real destination is mounted before it lifts.
-  const showSplash = !ready || pathname === '/' || !splashPainted;
+  const showSplash = !ready || pathname === '/' || !splashPainted || !splashMinimumElapsed;
 
   const hideNativeSplash = useCallback(() => {
-    if (splashHidden.current) return;
-    splashHidden.current = true;
-    SplashScreen.hideAsync().catch(() => undefined);
+    if (splashHidden.current || splashHideInFlight.current) return;
+    splashHideInFlight.current = true;
+    SplashScreen.hideAsync()
+      .then(() => {
+        splashHidden.current = true;
+      })
+      .catch((error) => {
+        console.error('[mobile-startup] Could not hide the native splash:', error);
+      })
+      .finally(() => {
+        splashHideInFlight.current = false;
+      });
   }, []);
 
-  // Hide the native splash only after the custom splash has painted and the
-  // entry redirect has mounted its destination. This avoids revealing the
-  // intentionally empty root route during cold startup.
+  // Hide the native splash as soon as the animated overlay is ready. Waiting
+  // for auth and route resolution can leave Android stuck on its static splash
+  // when a signed-in screen fails during startup.
   useEffect(() => {
-    if (ready && pathname !== '/' && splashPainted) hideNativeSplash();
-  }, [ready, pathname, splashPainted, hideNativeSplash]);
+    if (splashPainted) hideNativeSplash();
+  }, [splashPainted, hideNativeSplash]);
+
+  // Never leave the native splash covering a stalled or failed JS startup.
+  useEffect(() => {
+    const timer = setTimeout(hideNativeSplash, 2500);
+    return () => clearTimeout(timer);
+  }, [hideNativeSplash]);
 
   // Entry redirect from the root index route: signed in -> dashboard; otherwise
   // welcome (new device) or login. Never fires off `/`, so a mid-session auth
@@ -220,10 +242,7 @@ function RootNavigator() {
     };
   }, [status]);
 
-  const markSplashPainted = useCallback(() => {
-    setSplashPainted(true);
-    if (ready && pathname !== '/') hideNativeSplash();
-  }, [ready, pathname, hideNativeSplash]);
+  const markSplashPainted = useCallback(() => setSplashPainted(true), []);
 
   return (
     <>

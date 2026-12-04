@@ -32,7 +32,7 @@ const SMTP_PORT = Number(process.env.GMAIL_SMTP_PORT || 465);
 const SMTP_USER = String(process.env.GMAIL_USER || '').trim();
 const SMTP_PASS = String(process.env.GMAIL_APP_PASSWORD || '').trim();
 const FROM_NAME = String(process.env.GMAIL_FROM_NAME || 'DiDwa Ghana').trim();
-const FROM_ADDRESS = String(process.env.GMAIL_FROM || 'support@didwagahana.com').trim();
+const FROM_ADDRESS = String(process.env.GMAIL_FROM || 'support@didwaghana.com').trim();
 const FROM = { name: FROM_NAME, address: FROM_ADDRESS };
 const FROM_LABEL = `${FROM_NAME} <${FROM_ADDRESS}>`;
 
