@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "226100901468",
+    "project_id": "didwa-seller",
+    "storage_bucket": "didwa-seller.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:226100901468:android:b34f9df650a50f4dd65899",
+        "android_client_info": {
+          "package_name": "com.didwa.seller"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD6watuIkzLoRWiqXyvKtgHT70nLchjAUo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
