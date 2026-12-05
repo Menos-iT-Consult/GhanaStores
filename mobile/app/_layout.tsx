@@ -12,10 +12,8 @@ import { clearQueryCache, hydrateQueryCache, queryClient } from '@/queryClient';
 import { ThemeProvider, useThemeMode } from '@/theme/ThemeContext';
 import {
   addNotificationResponseListener,
-  addPushTokenRefreshListener,
   clearLastNotificationTap,
   getLastNotificationTap,
-  registerDeviceForPush,
   routeForNotification,
 } from '@/services/pushNotifications';
 import { hasOnboarded } from '@/onboarding/onboarded';
@@ -65,15 +63,17 @@ function RootNavigator() {
   const [lockChecked, setLockChecked] = useState(false);
   const appStateRef = useRef(AppState.currentState);
 
+  const storeId = session?.user?.storeId;
+
   useEffect(() => {
-    if (status !== 'signedIn' || !session) return undefined;
-    const stopAppSync = startAppOfflineSync(session.user.storeId);
-    const stopPosSync = startOutboxAutoSync(session.user.storeId);
+    if (status !== 'signedIn' || !storeId) return undefined;
+    const stopAppSync = startAppOfflineSync(storeId);
+    const stopPosSync = startOutboxAutoSync(storeId);
     return () => {
       stopAppSync();
       stopPosSync();
     };
-  }, [status, session?.user.storeId]);
+  }, [status, storeId]);
 
   useEffect(() => {
     hasOnboarded()
@@ -220,27 +220,6 @@ function RootNavigator() {
       console.warn('[push] Could not clear the handled notification response:', error),
     );
   }, [pendingNotificationRoute, status, ready, pathname, isLocked, router]);
-
-  // Register on sign-in without interrupting the seller with an unexpected
-  // permission prompt. Permission can be enabled explicitly from Settings.
-  useEffect(() => {
-    if (status !== 'signedIn') return;
-    registerDeviceForPush().catch((error) =>
-      console.warn('[push] Could not register this device:', error),
-    );
-    const tokenSub = addPushTokenRefreshListener();
-    const appStateSub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        registerDeviceForPush().catch((error) =>
-          console.warn('[push] Could not refresh this device registration:', error),
-        );
-      }
-    });
-    return () => {
-      tokenSub.remove();
-      appStateSub.remove();
-    };
-  }, [status]);
 
   const markSplashPainted = useCallback(() => setSplashPainted(true), []);
 

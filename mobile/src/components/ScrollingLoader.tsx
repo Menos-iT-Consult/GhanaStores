@@ -34,13 +34,13 @@ const SEGMENTS = [
 
 function useMovingTextProps(progress: SharedValue<number>, reduceMotion: boolean) {
   return useAnimatedProps(() => ({
-    transform: `translate(${reduceMotion ? 0 : interpolate(progress.value, [0, 1], [-WIDTH, WIDTH])} 0)`,
+    translateX: reduceMotion ? 0 : interpolate(progress.value, [0, 1], [-WIDTH, WIDTH]),
   }));
 }
 
 function useWobbleProps(progress: SharedValue<number>, reduceMotion: boolean) {
   return useAnimatedProps(() => ({
-    transform: `translate(${reduceMotion ? 0 : interpolate(progress.value, [0, 1], [-38, 38])} 0)`,
+    translateX: reduceMotion ? 0 : interpolate(progress.value, [0, 1], [-38, 38]),
   }));
 }
 

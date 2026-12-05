@@ -11,7 +11,7 @@ import {
   currentStoreId,
 } from '@/api/client';
 import * as endpoints from '@/api/endpoints';
-import { isTwoFactorChallenge, type LoginResult, type Session, type StoreMeta } from '@/types';
+import { isTwoFactorChallenge, type LoginResult, type MobileUser, type Session, type StoreMeta } from '@/types';
 import { unregisterDeviceForPush } from '@/services/pushNotifications';
 import { clearWidgetSnapshot } from '@/widgets/snapshot';
 import { clearBiometricLockPreference } from '@/services/biometricService';
@@ -135,7 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         const metaRaw = await SecureStore.getItemAsync(BOOTSTRAP_KEY);
         let store: StoreMeta | null = null;
-        let user = null;
+        let user: MobileUser | null = null;
         try {
           const parsed = JSON.parse(metaRaw || '{}');
           store = parsed.store ?? null;
@@ -149,12 +149,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await setCurrentStoreId(user.storeId);
         }
         if (accessToken && store && user) {
-          setState({ status: 'signedIn', session: { token: accessToken, refreshToken } as Session, store });
+          setState({
+            status: 'signedIn',
+            session: { token: accessToken, refreshToken, user, store } as Session,
+            store,
+          });
         } else {
           // Have a refresh token but no access token yet -> let the API client
           // refresh on the first authenticated call. Optimistically show signed-in.
           if (store && user) {
-            setState({ status: 'signedIn', session: { token: '', refreshToken } as Session, store });
+            setState({
+              status: 'signedIn',
+              session: { token: '', refreshToken, user, store } as Session,
+              store,
+            });
           } else {
             setState({ status: 'signedOut', session: null, store: null });
           }

@@ -57,10 +57,12 @@ export function CloudSyncLoader({ size = 28 }: { size?: number }) {
   const circleProps2 = useBubbleProps(secondBubble);
   const circleProps3 = useBubbleProps(thirdBubble);
   const rotationProps = useAnimatedProps(() => ({
-    transform: `rotate(${rotation.value} 50 72.8938)`,
+    rotation: rotation.value,
+    originX: 50,
+    originY: 72.8938,
   }));
   const lineProps = useAnimatedProps(() => ({
-    transform: `translate(0 ${interpolate(linePosition.value, [0, 1], [-10, 8])})`,
+    translateY: interpolate(linePosition.value, [0, 1], [-10, 8]),
   }));
 
   return (

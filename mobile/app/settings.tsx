@@ -9,6 +9,7 @@ import {
   getPushPermissionStatus,
   getExpoPushToken,
   registerDeviceForPush,
+  addPushTokenRefreshListener,
   type PushRegistrationResult,
 } from '@/services/pushNotifications';
 import * as endpoints from '@/api/endpoints';
@@ -44,7 +45,7 @@ function registrationMessage(result: PushRegistrationResult): string {
     case 'unavailable':
       return 'Push notifications are available on a physical device.';
     case 'token-error':
-      return 'Could not get a push token. Check your connection and try again.';
+      return 'Push notifications are not configured for this app build or device. Check your connection or contact support.';
     case 'register-failed':
       return 'Could not register this device with DiDwa. Try again.';
     case 'registered':
@@ -85,7 +86,8 @@ export default function SettingsScreen() {
 
       const registration = await registerDeviceForPush();
       if (registration !== 'registered') {
-        throw new Error(registration);
+        setPushStatusError(registrationMessage(registration));
+        return;
       }
       const token = await getExpoPushToken();
       if (!token) throw new Error('Push token is unavailable.');
@@ -100,10 +102,14 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     void refreshPushPermission();
+    const tokenSubscription = addPushTokenRefreshListener();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refreshPushPermission();
     });
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      tokenSubscription.remove();
+    };
   }, [refreshPushPermission]);
 
   const enableNotifications = async () => {
