@@ -4,8 +4,8 @@
  *
  * Modern split layout: dark brand rail (lg+) beside a focused form column
  * with icon-led inputs, password reveal toggle, live strength meter and
- * accessible alerts. Auth flow is unchanged (register auto-starts the
- * 14-day trial; login exchanges credentials for a session token).
+ * accessible alerts. New registrations verify their phone before the app
+ * finishes signing them in.
  *
  * STRICT RULE: pure SVG / Lucide React icons ONLY - ZERO emojis.
  */
@@ -102,6 +102,9 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
   /* Two-factor login step: set when the server returns twoFactorRequired. */
   const [twoFa, setTwoFa] = useState(null); // { challenge, email }
   const [twoFaCode, setTwoFaCode] = useState('');
+  const [phoneVerification, setPhoneVerification] = useState(null);
+  const [phoneOtp, setPhoneOtp] = useState('');
+  const [notice, setNotice] = useState('');
   /* Forgot-password: shows a "reset link sent" confirmation on the login tab. */
   const [resetSent, setResetSent] = useState(false);
 
@@ -171,10 +174,16 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
         return;
       }
 
+      if (mode === 'register') {
+        setPhoneVerification({ phone: form.phone, token: data.token, store: data.store });
+        setPhoneOtp('');
+        setNotice(`A six-digit code was requested for ${form.phone}. If it doesn't arrive, choose Resend code.`);
+        setForm((f) => ({ ...f, password: '' }));
+        return;
+      }
+
       setSession(data.token, data.store);
-      /* `fromSignup` tells App this was a registration - the only path that shows
-         the welcome popup. Logging in deliberately does not. */
-      onAuthed(data.store, { fromSignup: mode === 'register' });
+      onAuthed(data.store, { fromSignup: false });
     } catch (err) {
       const msg = err.message || '';
       setError(msg);
@@ -182,6 +191,43 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
       if (/email/i.test(msg)) fe.email = msg;
       if (/phone/i.test(msg)) fe.phone = msg;
       setFieldErrors(fe);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyPhone(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await api.post('/api/billing/verify-otp', {
+        phone: phoneVerification.phone,
+        otp: phoneOtp.trim(),
+      });
+      setSession(phoneVerification.token, phoneVerification.store);
+      onAuthed(phoneVerification.store, { fromSignup: true });
+    } catch (err) {
+      setError(err.message || 'That code could not be verified. Check it and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendPhoneOtp() {
+    if (!phoneVerification || busy) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const result = await api.post('/api/billing/resend-otp', {
+        phone: phoneVerification.phone,
+      });
+      setNotice(result.message || 'A new verification code was sent.');
+      setPhoneOtp('');
+    } catch (err) {
+      setError(err.message || 'Could not resend the code. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -268,6 +314,7 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
 
           <div className="rounded-3xl border border-slate-100 bg-white p-7 shadow-card ring-1 ring-slate-900/5 sm:p-8">
             {/* Mode switch */}
+            {!phoneVerification && (
             <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-mist p-1" role="tablist" aria-label="Authentication mode">
               {[
                 { key: 'register', label: 'Start Free Trial', Icon: UserPlus },
@@ -288,14 +335,19 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
                 </button>
               ))}
             </div>
+            )}
 
             <h1 className="text-xl font-extrabold text-charcoal">
-              {mode === 'register' ? 'Launch your store in seconds' : 'Welcome back'}
+              {phoneVerification
+                ? 'Verify your phone number'
+                : mode === 'register' ? 'Launch your store in seconds' : 'Welcome back'}
             </h1>
             <p className="mt-1 text-sm text-slate-400">
-              {mode === 'register'
-                ? '14 days free. No card required.'
-                : 'Sign in to your DiDwa dashboard.'}
+              {phoneVerification
+                ? 'One quick step to finish setting up your DiDwa store.'
+                : mode === 'register'
+                  ? '14 days free. No card required.'
+                  : 'Sign in to your DiDwa dashboard.'}
             </p>
 
             {error && (
@@ -303,10 +355,55 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
                 <ErrorNotice error={error} intent="action" compact />
               </div>
             )}
+            {notice && (
+              <p className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800" role="status">
+                {notice}
+              </p>
+            )}
+
+            {phoneVerification && (
+              <form onSubmit={verifyPhone} className="mt-5 space-y-4" autoComplete="off">
+                <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-700">
+                  <ShieldCheck size={16} className="mt-0.5 shrink-0" />
+                  <span>Enter the six-digit SMS code sent to {phoneVerification.phone} to verify your phone and finish creating your store.</span>
+                </div>
+                <Field id="phoneOtp" label="SMS verification code" icon={ShieldCheck}>
+                  <input
+                    id="phoneOtp"
+                    type="text"
+                    inputMode="numeric"
+                    className={inputCls}
+                    value={phoneOtp}
+                    onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    maxLength={6}
+                    required
+                    autoComplete="one-time-code"
+                    autoFocus
+                  />
+                </Field>
+                <button
+                  type="submit"
+                  disabled={busy || phoneOtp.length !== 6}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:from-blue-700 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {busy && <IconSpinner size={6} />}
+                  Verify phone and continue
+                </button>
+                <button
+                  type="button"
+                  onClick={resendPhoneOtp}
+                  disabled={busy}
+                  className="w-full rounded-xl px-4 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50 disabled:opacity-60"
+                >
+                  Resend code
+                </button>
+              </form>
+            )}
 
             {/* Two-factor step: shown instead of the form once the password was
                 accepted and the store has an authenticator app enrolled. */}
-            {twoFa && (
+            {!phoneVerification && twoFa && (
               <form onSubmit={submitTwoFa} className="mt-5 space-y-4" autoComplete="off">
                 <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-700">
                   <ShieldCheck size={16} className="mt-0.5 shrink-0" />
@@ -344,7 +441,7 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
               </form>
             )}
 
-            {!twoFa && (
+            {!phoneVerification && !twoFa && (
             <form onSubmit={submit} className="mt-5 space-y-4" autoComplete="on">
               {mode === 'register' && (
                 <>
@@ -505,6 +602,7 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
             )}
 
             {/* Compact feature recap where the brand rail is hidden */}
+            {!phoneVerification && (
             <ul className="mt-6 space-y-2 border-t border-slate-100 pt-5 text-xs text-slate-400 lg:hidden">
               {['Instant MoMo payouts (MTN, Telecel, AT)',
                 'Offline POS + rider cash reconciliation',
@@ -515,6 +613,7 @@ export default function AuthScreen({ onAuthed, initialMode = 'register' }) {
                   </li>
               ))}
             </ul>
+            )}
 
           </div>
         </div>

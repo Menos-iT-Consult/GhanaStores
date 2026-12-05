@@ -100,6 +100,7 @@ const authLimiter = createRateLimiter({
 });
 app.use('/api/billing/login', authLimiter);
 app.use('/api/billing/register', authLimiter);
+app.use('/api/billing/resend-otp', authLimiter);
 app.use('/api/billing/verify-otp', authLimiter);
 app.use('/api/site-settings/password/forgot', authLimiter);
 app.use('/api/site-settings/password/reset', authLimiter);

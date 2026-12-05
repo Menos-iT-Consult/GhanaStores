@@ -4,6 +4,7 @@
  * welcome SMS via mNotify, subscription activation and lifecycle status.
  */
 import { Router } from 'express';
+import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { pool, query, withTransaction } from '../config/database.js';
 import { issueStoreToken, requireSeller, requireAdmin, optionalSeller, issueTwoFactorChallenge, verifyTwoFactorChallenge } from '../middleware/authMiddleware.js';
@@ -257,7 +258,7 @@ router.post('/register', async (req, res, next) => {
     delete store.auth_version;
 
     // Phone-ownership OTP verification via mNotify / Hubtel.
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const otp = String(randomInt(100000, 1000000));
     await query(
       'UPDATE stores SET otp_code = $1, otp_expires_at = NOW() + INTERVAL \'10 minutes\', phone_verified = FALSE WHERE id = $2',
       [otp, store.id],
@@ -288,6 +289,41 @@ router.post('/register', async (req, res, next) => {
 });
 
 /* ------------------------ Phone OTP verification --------------------------- */
+router.post('/resend-otp', async (req, res, next) => {
+  try {
+    const normPhone = normalizeGhPhone(req.body?.phone);
+    if (!normPhone) {
+      return res.status(400).json({ error: 'Enter the phone number used to register.' });
+    }
+
+    const { rows } = await query(
+      'SELECT id FROM stores WHERE phone = $1 AND phone_verified = FALSE LIMIT 1',
+      [normPhone],
+    );
+    const store = rows[0];
+    if (!store) {
+      return res.json({
+        success: true,
+        message: 'If this number needs verification, a new code has been sent.',
+      });
+    }
+
+    const otp = String(randomInt(100000, 1000000));
+    await query(
+      'UPDATE stores SET otp_code = $1, otp_expires_at = NOW() + INTERVAL \'10 minutes\' WHERE id = $2',
+      [otp, store.id],
+    );
+    const delivery = await sendOtpSms(normPhone, otp);
+    if (!delivery?.ok) {
+      return res.status(503).json({ error: 'Could not send the verification code. Please try again later.' });
+    }
+
+    return res.json({ success: true, message: 'A new verification code was sent.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/verify-otp', async (req, res, next) => {
   try {
     const { phone, otp } = req.body || {};

@@ -118,6 +118,7 @@ try {
 const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 for (const route of [
   '/api/billing/verify-otp',
+  '/api/billing/resend-otp',
   '/api/affiliate/signup',
   '/api/affiliate/login',
   '/api/admin/login',
